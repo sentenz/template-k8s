@@ -99,7 +99,7 @@ agent-skills-update:
 # ─── Kubernetes Manager ──────────────────────────────────────────────────────────────────────────
 
 # K8S_KIND_IMAGE ?= $(notdir $(shell git rev-parse --show-toplevel 2>/dev/null)):$(or $(shell git tag --sort=-creatordate | head -n 1),latest)
-K8S_KIND_IMAGE ?= ghcr.io/sentenz/k8s:2.1.18@sha256:529b91b6e8d384db62fa60ae4c3e040c97c1a46db21aef0f157295110215dba5
+K8S_KIND_IMAGE ?= ghcr.io/sentenz/k8s:2.1.19@sha256:ff6e15627067fc522cb2511f3216dc85bcf7839d6317229a64dec8c56baafbdd
 
 # Validate the selected cluster composition before Kubernetes operations
 k8s-validate:
@@ -1008,11 +1008,7 @@ SSCS_COSIGN_IMAGE ?= ghcr.io/sigstore/cosign/cosign:v3.1.6@sha256:7d08ec40d6f6fd
 #   dev/stage: github.com
 #   prod:      github.com
 # Defined before SSCS_COSIGN_ADD_HOSTS / SSCS_COSIGN_ALIAS (:= immediate expansion).
-ifeq ($(K8S_ENV),prod)
-	SSCS_REGISTRY_HOST ?= github.com
-else
-	SSCS_REGISTRY_HOST ?= github.com
-endif
+SSCS_REGISTRY_HOST ?= github.com
 # Container Registry credentials (supply via the environment).
 SSCS_REGISTRY_USER ?= $(GITHUB_REGISTRY_USER)
 SSCS_REGISTRY_PASSWORD ?= $(GITHUB_REGISTRY_PASSWORD)
