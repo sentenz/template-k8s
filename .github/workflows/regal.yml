@@ -20,4 +20,4 @@ jobs:
         uses: sentenz/actions/regal@8e2d77bd7bd0c72d8a87d770b7eb8135e29d3c17 # 1.8.2
         with:
           path: "./tests/policy"
-          regal-version: "0.43.0" # Keep aligned with POLICY_REGAL_IMAGE in Makefile
+          regal-version: "0.43.0"
