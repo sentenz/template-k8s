@@ -38,3 +38,6 @@ logs/
 *.cer
 *.der
 *.priv
+
+### Generated Dependency-Track violation audit ###
+/apps/dependency-track/tools/violation-audit-export.json
