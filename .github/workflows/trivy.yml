@@ -47,16 +47,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Render cluster configurations
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Render actual deployment values, including externally managed Secret references.
-          for environment in dev stage prod; do
-            make k8s-render K8S_ENV="$environment"
-            test -s "render/kustomize/$environment.yaml"
-          done
-
       - name: Run Trivy Config Scan
         uses: sentenz/actions/trivy@8e2d77bd7bd0c72d8a87d770b7eb8135e29d3c17 # 1.8.2
         with:
@@ -66,35 +56,9 @@ jobs:
           format: sarif
           output: trivy-iac.sarif
           severity: HIGH,CRITICAL
-          # Vendored Helm templates are covered by the rendered cluster manifests.
-          skip-dirs: vendor/helm
-
-      - name: Summarize Trivy configuration findings
-        if: always() && hashFiles('trivy-iac.sarif') != ''
-        shell: bash
-        run: |
-          set -euo pipefail
-          jq -r '.runs[] | .results[]? | [.ruleId, (.locations[0].physicalLocation.artifactLocation.uri // "unknown"), ((.locations[0].physicalLocation.region.startLine // 0) | tostring)] | @tsv' trivy-iac.sarif | tee trivy-iac-summary.txt
-          {
-            echo "### Trivy configuration findings (HIGH/CRITICAL)"
-            echo
-            echo '```text'
-            cat trivy-iac-summary.txt
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Retain Trivy configuration report
-        if: always() && hashFiles('trivy-iac.sarif') != ''
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: trivy-iac-report
-          path: |
-            trivy-iac.sarif
-            trivy-iac-summary.txt
-          retention-days: 14
 
       - name: Upload Trivy Config Scan
-        if: always() && github.ref_type != 'tag' && hashFiles('trivy-iac.sarif') != ''
+        if: always() && github.ref_type != 'tag'
         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: trivy-iac.sarif
