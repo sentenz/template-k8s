@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.1.20](https://github.com/sentenz/template-k8s/compare/2.1.19...2.1.20) (2026-12-02)
+
+### Bug Fixes
+
+* **deps:** update kubernetes dependencies ([#172](https://github.com/sentenz/template-k8s/issues/172)) ([0ed21ce](https://github.com/sentenz/template-k8s/commit/0ed21ce016f259cc1368ff4e9cfd428442d9b17a))
+
 ## [2.1.19](https://github.com/sentenz/template-k8s/compare/2.1.18...2.1.19) (2026-11-18)
 
 ### Bug Fixes
