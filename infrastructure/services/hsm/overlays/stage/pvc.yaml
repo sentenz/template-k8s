@@ -1,0 +1,15 @@
+---
+# Persistent storage for the SoftHSM token (and its non-exportable private key).
+# ReadWriteOnce: a single signer pod mounts it at a time. See the dev overlay for
+# the full rationale (SoftHSM-in-PVC is a testing stand-in).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: hsm-token
+  namespace: hsm-system
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi

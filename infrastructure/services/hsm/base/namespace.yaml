@@ -1,0 +1,11 @@
+---
+# Namespace for the in-cluster HSM (PKCS#11) key-based signing service.
+#
+# The SoftHSM token (and its non-exportable private key) lives on a PVC in this
+# namespace; the one-time ceremony Job and the per-artifact signing Jobs run
+# here. The keyless OIDC stack (Fulcio/Rekor/ctlog/Trillian) is untouched and
+# lives in its own namespaces (see infrastructure/services/sigstore).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: hsm-system

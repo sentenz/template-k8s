@@ -1,4 +1,4 @@
-# Least-Privilege Access Control Model for SAMSON / SED / Flow / Flow 2000
+# Least-Privilege Access Control Model
 
 This model applies the Dependency-Track Project Access Control (PAC) pattern in a least-privilege way.
 
@@ -12,10 +12,10 @@ The design follows a simple rule:
 
 - [1. Logical model](#1-logical-model)
 - [2. Least-privilege role design](#2-least-privilege-role-design)
-  - [2.1. 2.1 SAMSON root roles](#21-21-samson-root-roles)
-  - [2.2. 2.2 SED department roles](#22-22-sed-department-roles)
-  - [2.3. 2.3 Flow family roles](#23-23-flow-family-roles)
-  - [2.4. 2.4 Flow 2000 service roles](#24-24-flow-2000-service-roles)
+  - [2.1. Root roles](#21-root-roles)
+  - [2.2. Org department roles](#22-org-department-roles)
+  - [2.3. Org family roles](#23-org-family-roles)
+  - [2.4. Org service roles](#24-org-service-roles)
 - [3. Recommended memberships](#3-recommended-memberships)
 - [4. Why this is least privilege](#4-why-this-is-least-privilege)
 - [5. Important Dependency-Track caveat](#5-important-dependency-track-caveat)
@@ -26,20 +26,20 @@ The design follows a simple rule:
 
 ```plaintext
 Organisation A
-│  Name: SAMSON
+│  Name: Org
 │  Type: Collection Project
 │  Logic: AGGREGATE_DIRECT_CHILDREN
 │  ACL:
-│    - team: samson-portfolio-admins        -> ADMIN on SAMSON subtree
-│    - team: samson-security-auditors        -> READ on SAMSON subtree
+│    - team: org-portfolio-admins        -> ADMIN on Org subtree
+│    - team: org-security-auditors        -> READ on Org subtree
 │
 ├── Department / Group
-│    Name: SED
+│    Name: Org
 │    Type: Collection Project
 │    Logic: AGGREGATE_DIRECT_CHILDREN
 │    ACL:
-│      - team: sed-admins                   -> ADMIN on SED subtree
-│      - team: sed-readers                  -> READ on SED subtree
+│      - team: org-admins                   -> ADMIN on Org subtree
+│      - team: org-readers                  -> READ on Org subtree
 │
 │    └── Product / Service Family
 │        Name: Flow
@@ -50,13 +50,13 @@ Organisation A
 │          - team: flow-readers              -> READ on Flow subtree
 │
 │        └── Product / Service
-│            Name: Flow 2000
+│            Name: Org
 │            Type: Collection Project
 │            Logic: AGGREGATE_LATEST_VERSION_CHILDREN
 │            ACL:
-│              - team: flow2000-maintainers    -> MAINTAIN on Flow 2000 subtree
-│              - team: flow2000-readers        -> READ on Flow 2000 subtree
-│              - team: flow2000-ci             -> BOM_UPLOAD on Flow 2000 subtree
+│              - team: flow2000-maintainers    -> MAINTAIN on Org subtree
+│              - team: flow2000-readers        -> READ on Org subtree
+│              - team: flow2000-ci             -> BOM_UPLOAD on Org subtree
 │
 │            ├── Project
 │            │   Name: flow-2000
@@ -64,7 +64,7 @@ Organisation A
 │            │   Classifier: APPLICATION
 │            │   Active: true
 │            │   Latest: false
-│            │   ACL: inherited from Flow 2000
+│            │   ACL: inherited from Org
 │            │
 │            └── Project
 │                Name: flow-2000
@@ -72,73 +72,73 @@ Organisation A
 │                Classifier: APPLICATION
 │                Active: true
 │                Latest: true
-│                ACL: inherited from Flow 2000
+│                ACL: inherited from Org
 ```
 
 ## 2. Least-privilege role design
 
-### 2.1. 2.1 SAMSON root roles
+### 2.1. Root roles
 
-| Team                     | Permissions                                                                                     | Scope          | Purpose                                                                   |
-| ------------------------ | ----------------------------------------------------------------------------------------------- | -------------- | ------------------------------------------------------------------------- |
-| samson-portfolio-admins  | `VIEW_PORTFOLIO`, `PORTFOLIO_MANAGEMENT_UPDATE`, `PROJECT_CREATION_UPLOAD`, `ACCESS_MANAGEMENT` | SAMSON subtree | Manage the organisation structure, top-level inventory, and access policy |
-| samson-security-auditors | `VIEW_PORTFOLIO`, `VIEW_VULNERABILITY`, `VIEW_POLICY_VIOLATION`                                 | SAMSON subtree | Read-only security oversight                                              |
+| Team                  | Permissions                                                                                     | Scope       | Purpose                                                                   |
+| --------------------- | ----------------------------------------------------------------------------------------------- | ----------- | ------------------------------------------------------------------------- |
+| org-portfolio-admins  | `VIEW_PORTFOLIO`, `PORTFOLIO_MANAGEMENT_UPDATE`, `PROJECT_CREATION_UPLOAD`, `ACCESS_MANAGEMENT` | Org subtree | Manage the organisation structure, top-level inventory, and access policy |
+| org-security-auditors | `VIEW_PORTFOLIO`, `VIEW_VULNERABILITY`, `VIEW_POLICY_VIOLATION`                                 | Org subtree | Read-only security oversight                                              |
 
-### 2.2. 2.2 SED department roles
+### 2.2. Org department roles
 
 | Team        | Permissions                                                                      | Scope       | Purpose                                    |
 | ----------- | -------------------------------------------------------------------------------- | ----------- | ------------------------------------------ |
-| sed-admins  | `VIEW_PORTFOLIO`, `PORTFOLIO_MANAGEMENT_UPDATE`, `VULNERABILITY_ANALYSIS_UPDATE` | SED subtree | Manage all products and services under SED |
-| sed-readers | `VIEW_PORTFOLIO`, `VIEW_VULNERABILITY`                                           | SED subtree | Read-only visibility for stakeholders      |
+| org-admins  | `VIEW_PORTFOLIO`, `PORTFOLIO_MANAGEMENT_UPDATE`, `VULNERABILITY_ANALYSIS_UPDATE` | Org subtree | Manage all products and services under Org |
+| org-readers | `VIEW_PORTFOLIO`, `VIEW_VULNERABILITY`                                           | Org subtree | Read-only visibility for stakeholders      |
 
-### 2.3. 2.3 Flow family roles
+### 2.3. Org family roles
 
 | Team         | Permissions                                                                  | Scope        | Purpose                                   |
 | ------------ | ---------------------------------------------------------------------------- | ------------ | ----------------------------------------- |
 | flow-admins  | `VIEW_PORTFOLIO`, `PORTFOLIO_MANAGEMENT_UPDATE`, `POLICY_VIOLATION_ANALYSIS` | Flow subtree | Manage product families in the Flow group |
 | flow-readers | `VIEW_PORTFOLIO`, `VIEW_VULNERABILITY`                                       | Flow subtree | Read-only access for related stakeholders |
 
-### 2.4. 2.4 Flow 2000 service roles
+### 2.4. Org service roles
 
-| Team                 | Permissions                                                                                        | Scope             | Purpose                                                               |
-| -------------------- | -------------------------------------------------------------------------------------------------- | ----------------- | --------------------------------------------------------------------- |
-| flow2000-maintainers | `VIEW_PORTFOLIO`, `VIEW_VULNERABILITY`, `POLICY_VIOLATION_ANALYSIS`, `PORTFOLIO_MANAGEMENT_UPDATE` | Flow 2000 subtree | Own service lifecycle, vulnerability handling, and release governance |
-| flow2000-readers     | `VIEW_PORTFOLIO`, `VIEW_VULNERABILITY`                                                             | Flow 2000 subtree | Read-only access for developers, QA, and reviewers                    |
-| flow2000-ci          | `BOM_UPLOAD`, `PROJECT_CREATION_UPLOAD`                                                            | Flow 2000 subtree | Upload SBOMs and release records for Flow 2000 only                   |
+| Team                 | Permissions                                                                                        | Scope       | Purpose                                                               |
+| -------------------- | -------------------------------------------------------------------------------------------------- | ----------- | --------------------------------------------------------------------- |
+| flow2000-maintainers | `VIEW_PORTFOLIO`, `VIEW_VULNERABILITY`, `POLICY_VIOLATION_ANALYSIS`, `PORTFOLIO_MANAGEMENT_UPDATE` | Org subtree | Own service lifecycle, vulnerability handling, and release governance |
+| flow2000-readers     | `VIEW_PORTFOLIO`, `VIEW_VULNERABILITY`                                                             | Org subtree | Read-only access for developers, QA, and reviewers                    |
+| flow2000-ci          | `BOM_UPLOAD`, `PROJECT_CREATION_UPLOAD`                                                            | Org subtree | Upload SBOMs and release records for Org only                         |
 
 ## 3. Recommended memberships
 
 ```plaintext
 Enterprise admin:
-  team: samson-portfolio-admins
-  access: SAMSON
+  team: org-portfolio-admins
+  access: Org
 
-SED manager:
-  team: sed-admins
-  access: SED
+Org manager:
+  team: org-admins
+  access: Org
 
 Flow owner:
   team: flow-admins
   access: Flow
 
-Flow 2000 service owner:
+Org service owner:
   team: flow2000-maintainers
-  access: Flow 2000
+  access: Org
 
 Security reviewer:
-  team: samson-security-auditors
-  access: SAMSON
+  team: org-security-auditors
+  access: Org
 
 CI automation:
   team: flow2000-ci
-  access: Flow 2000
+  access: Org
 ```
 
 ## 4. Why this is least privilege
 
-- SAMSON admins do not automatically manage SED or Flow 2000.
-- SED admins do not automatically manage Flow or Flow 2000 without explicit access.
-- Flow 2000 owners only get rights in their own service subtree.
+- Org admins do not automatically manage Org or Org.
+- Org admins do not automatically manage Flow or Org without explicit access.
+- Org owners only get rights in their own service subtree.
 - CI users only have upload rights and do not receive portfolio administration rights.
 - Security auditors see the relevant scope but cannot modify it.
 - Readers are restricted to read-only access and cannot change project state.
@@ -163,7 +163,7 @@ This means:
 
 ## 6. Policy statement
 
-> Only central SAMSON administrators may manage the organisation root. SED admins manage only the SED subtree. Flow admins manage only the Flow family. Flow 2000 maintainers manage only the Flow 2000 service. CI uploaders are limited to BOM_UPLOAD on Flow 2000. Auditors are read-only within the authorised scope.
+> Only central Org administrators may manage the organisation root. Org admins manage only the Org subtree. Flow admins manage only the Org family. Org maintainers manage only the Org service. CI uploaders are limited to BOM_UPLOAD on Org. Auditors are read-only within the authorised scope.
 
 ## 7. Summary
 

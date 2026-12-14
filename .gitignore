@@ -6,12 +6,17 @@
 
 render/
 
+### Node ###
+node_modules/
+
 ### Python validation tools ###
 __pycache__/
 *.pyc
 
 ### Local Runtime State ###
 .local/
+# cosign TUF cache (created under $HOME when cosign initialises its signing config)
+.sigstore/
 
 ### Miscellaneous ###
 logs/
@@ -38,6 +43,3 @@ logs/
 *.cer
 *.der
 *.priv
-
-# Local Helm inflation cache for the Sigstore development overlay
-/infrastructure/services/sigstore/overlays/dev/charts/

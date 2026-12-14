@@ -1,0 +1,24 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Development overlay for the in-cluster HSM (PKCS#11) key-based signing service.
+#
+# The render holds only the persistent infrastructure (namespace, ServiceAccount,
+# and the SoftHSM token PVC). The one-time ceremony Job and the per-artifact
+# signing Jobs are NOT part of the render — they are ephemeral, Makefile-driven
+# (see the `sscs-hsm-cluster-*` targets and templates/ in this service dir).
+#
+# Secrets are also Makefile-driven, not kustomize secretGenerator:
+#   - hsm-pin          created from the local .env (SSCS_HSM_PIN) by
+#                      `sscs-hsm-cluster-deploy`. The PIN is a local dev
+#                      credential that already lives in the gitignored .env.
+#   - registry-pull    copied from sigstore-registry by the same target.
+#   - hsm-public-key   created by `sscs-hsm-cluster-ceremony` from the
+#                      ceremony Job's logs.
+resources:
+  - ../../base
+  - pvc.yaml
+
+generatorOptions:
+  disableNameSuffixHash: true

@@ -1,0 +1,37 @@
+---
+# Fulcio verifies a Kubernetes ServiceAccount token's signature by fetching the
+# API server's OIDC discovery document and JWKS **anonymously** (no client
+# token). Some clusters (including this Kind setup) return 403 for
+# `system:anonymous` on those non-resource URLs, which makes Fulcio reject every
+# signing request with "There was an error processing the identity token".
+#
+# This grants `system:anonymous` read-only access to exactly those two
+# endpoints so keyless signing works. It is intentionally scoped to the two
+# non-resource URLs — no cluster-wide anonymous access.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: fulcio-oidc-anonymous
+  labels:
+    app.kubernetes.io/part-of: sigstore
+rules:
+  - nonResourceURLs:
+      - "/.well-known/openid-configuration"
+      - "/openid/v1/jwks"
+    verbs:
+      - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: fulcio-oidc-anonymous
+  labels:
+    app.kubernetes.io/part-of: sigstore
+subjects:
+  - kind: User
+    name: system:anonymous
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: ClusterRole
+  name: fulcio-oidc-anonymous
+  apiGroup: rbac.authorization.k8s.io

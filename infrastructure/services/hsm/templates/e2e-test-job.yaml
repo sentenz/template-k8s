@@ -1,0 +1,112 @@
+---
+# Self-contained in-cluster HSM E2E test Job (Makefile-driven, NOT part of the
+# kustomize render).
+#
+# The Makefile target `sscs-hsm-cluster-e2e` sed-substitutes the __PLACEHOLDER__
+# tokens, applies this Job, and waits for completion. The Job proves the full
+# in-cluster HSM signing path WITHOUT any registry I/O:
+#
+#   1. create a deterministic test blob in /workspace
+#   2. sign it via PKCS#11 (HSM release key) -> .sigbundle
+#   3. verify the signature against the public key  -> MUST PASS
+#   4. tamper with the blob (flip one byte)
+#   5. verify the tampered blob against the same signature -> MUST FAIL
+#
+# The Job exits 0 only if step 3 passed AND step 5 failed as expected. This is the
+# negative/positive control that confirms the HSM key actually signs and that
+# verification is bound to the exact bytes.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: hsm-e2e
+  namespace: __NAMESPACE__
+  labels:
+    app.kubernetes.io/name: hsm-e2e
+    app.kubernetes.io/component: hsm-e2e
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 1800
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: hsm-e2e
+        app.kubernetes.io/component: hsm-e2e
+    spec:
+      serviceAccountName: hsm-signer
+      restartPolicy: Never
+      containers:
+        - name: e2e
+          image: __IMAGE__
+          command:
+            - /bin/bash
+            - -c
+            - |
+              set -e
+              MOD="__MODULE__"
+              PIN=$(printf '%s' "$COSIGN_PKCS11_PIN" | tr -d '\r\n')
+              BLOB="/workspace/firmware.bin"
+              BUNDLE="/workspace/firmware.bin.sigbundle"
+              KEY="pkcs11:token=__TOKEN_LABEL__;object=__KEY_LABEL__?module-path=$MOD"
+              PUBKEY="__TOKEN_DIR__/hsm-public-key.pub"
+
+              # Fail fast if the ceremony has not run (the public key PEM is written
+              # to the PVC by sscs-hsm-cluster-ceremony).
+              [ -s "$PUBKEY" ] || { echo "error: $PUBKEY not found — run sscs-hsm-cluster-ceremony first" >&2; exit 1; }
+
+              echo "=== [1/5] creating test blob ==="
+              printf 'SSCS HSM E2E test firmware\n' > "$BLOB"
+              sha256sum "$BLOB"
+
+              echo "=== [2/5] signing via PKCS#11 (HSM) ==="
+              cosign sign-blob --yes --use-signing-config=false --tlog-upload=false \
+                --key "$KEY" --bundle "$BUNDLE" "$BLOB"
+              echo "signed -> $BUNDLE"
+
+              # NOTE Verify against the public key PEM (not the pkcs11: URI). cosign's verify path opens a long-term PKCS#11 session to read the
+              # public key, which SoftHSM rejects (CKR_ARGUMENTS_BAD). The public key PEM is already on the PVC from the ceremony. This mirrors the
+              # production pattern: consumers verify with the published public key.
+              echo "=== [3/5] verifying signature against public key (expect PASS) ==="
+              if cosign verify-blob --insecure-ignore-tlog --key "$PUBKEY" --bundle "$BUNDLE" "$BLOB"; then
+                echo "PASS: signature verified"
+              else
+                echo "FAIL: signature did NOT verify (expected success)"
+                exit 1
+              fi
+
+              echo "=== [4/5] tampering with the blob ==="
+              # Flip one byte in the middle of the blob (append a byte changes the digest, we overwrite a byte to keep length stable).
+              cp "$BLOB" "$BLOB.orig"
+              printf 'X' | dd of="$BLOB" bs=1 seek=10 conv=notrunc 2>/dev/null
+              sha256sum "$BLOB" "$BLOB.orig"
+
+              echo "=== [5/5] verifying tampered blob (expect FAIL) ==="
+              if cosign verify-blob --insecure-ignore-tlog --key "$PUBKEY" --bundle "$BUNDLE" "$BLOB"; then
+                echo "FAIL: tampered blob verified (signature NOT bound to bytes)"
+                exit 1
+              else
+                echo "PASS: tampered blob correctly rejected"
+              fi
+
+              echo "=== E2E COMPLETE: sign OK, verify OK, tamper rejected ==="
+          env:
+            - name: COSIGN_PKCS11_PIN
+              valueFrom:
+                secretKeyRef:
+                  name: hsm-pin
+                  key: pin
+            - name: SOFTHSM2_CONF
+              value: /etc/softhsm/softhsm2.conf
+            - name: HOME
+              value: /workspace
+          volumeMounts:
+            - name: token
+              mountPath: __TOKEN_DIR__
+            - name: workspace
+              mountPath: /workspace
+      volumes:
+        - name: token
+          persistentVolumeClaim:
+            claimName: hsm-token
+        - name: workspace
+          emptyDir: {}

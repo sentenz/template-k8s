@@ -1,0 +1,112 @@
+---
+# Per-artifact HSM signing Job (Makefile/CI-driven, NOT part of the kustomize render).
+#
+# The Makefile target `sscs-hsm-cluster-sign BLOB=<filename>` (or the GitHub CI
+# `hsm:sign` job in .github/actions/hsm-signing.yml) sed-substitutes the
+# __PLACEHOLDER__ tokens (notably __BLOB__ = the registry filename), applies this
+# Job, and waits for completion.
+#
+# The Job is SELF-CONTAINED: it fetches the blob from the GitHub generic package
+# registry, signs it via PKCS#11, and pushes the signature bundle back to the
+# registry. No kubectl cp — this is what makes the flow CI/CD-ready (any runner
+# can trigger it; the artifact I/O happens in-cluster).
+#
+# The SoftHSM token is on the persistent PVC; the blob/bundle live on an ephemeral
+# emptyDir (per-artifact, not persisted). The Job completes after the push;
+# `activeDeadlineSeconds` is the safety net that reaps the pod on a hang.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  # __JOB_NAME__ is a sanitized (RFC 1123) name computed by the Makefile from the
+  # blob filename; __BLOB__ (used in the script) is the raw filename for the
+  # registry paths and /workspace file names.
+  name: __JOB_NAME__
+  namespace: __NAMESPACE__
+  labels:
+    app.kubernetes.io/name: hsm-sign
+    app.kubernetes.io/component: hsm-signing
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 600
+  ttlSecondsAfterFinished: 1800
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: hsm-sign
+        app.kubernetes.io/component: hsm-signing
+    spec:
+      serviceAccountName: hsm-signer
+      restartPolicy: Never
+      containers:
+        - name: signer
+          image: __IMAGE__
+          command:
+            - /bin/bash
+            - -c
+            - |
+              set -e
+              MOD="__MODULE__"
+              TOKENDIR="__TOKEN_DIR__"
+              PIN=$(printf '%s' "$COSIGN_PKCS11_PIN" | tr -d '\r\n')
+              BLOB="/workspace/__BLOB__"
+              BUNDLE="/workspace/__BUNDLE__"
+              URL="__PACKAGE_URL__/__BLOB__"
+
+              echo "fetching blob from $URL"
+              curl -fsSL -u "$HSM_REGISTRY_USER:$HSM_REGISTRY_PASSWORD" "$URL" -o "$BLOB"
+
+              echo "signing $BLOB -> $BUNDLE"
+              cosign sign-blob --yes --use-signing-config=false --tlog-upload=false \
+                --key "pkcs11:token=__TOKEN_LABEL__;object=__KEY_LABEL__?module-path=$MOD" \
+                --bundle "$BUNDLE" "$BLOB"
+
+              echo "pushing bundle to __PACKAGE_URL__/__BUNDLE__"
+              curl -fsSL -u "$HSM_REGISTRY_USER:$HSM_REGISTRY_PASSWORD" \
+                --upload-file "$BUNDLE" "__PACKAGE_URL__/__BUNDLE__"
+              echo "signature published"
+
+              # Re-publish the release public key so this version's registry path is self-contained (blob + bundle + public key). The release key is version-independent
+              # (same PVC across versions), so every version publishes the SAME key. Read from the PVC; re-export from PKCS#11 if the copy is missing.
+              PUBKEY="$TOKENDIR/hsm-public-key.pub"
+              if [ ! -s "$PUBKEY" ]; then
+                echo "public key not on PVC; re-exporting from PKCS#11"
+                pkcs11-tool --module "$MOD" --login --login-type user --pin "$PIN" \
+                  --type pubkey --label "__KEY_LABEL__" --read-object -o /tmp/spki.der
+                openssl pkey -pubin -inform DER -in /tmp/spki.der -outform PEM > "$PUBKEY"
+                rm -f /tmp/spki.der
+              fi
+              echo "publishing public key to __PACKAGE_URL__/hsm-public-key.pub"
+              curl -fsSL -u "$HSM_REGISTRY_USER:$HSM_REGISTRY_PASSWORD" \
+                --upload-file "$PUBKEY" "__PACKAGE_URL__/hsm-public-key.pub"
+              echo "public key published"
+          env:
+            - name: COSIGN_PKCS11_PIN
+              valueFrom:
+                secretKeyRef:
+                  name: hsm-pin
+                  key: pin
+            - name: HSM_REGISTRY_USER
+              valueFrom:
+                secretKeyRef:
+                  name: hsm-registry
+                  key: username
+            - name: HSM_REGISTRY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: hsm-registry
+                  key: password
+            - name: SOFTHSM2_CONF
+              value: /etc/softhsm/softhsm2.conf
+            - name: HOME
+              value: /workspace
+          volumeMounts:
+            - name: token
+              mountPath: __TOKEN_DIR__
+            - name: workspace
+              mountPath: /workspace
+      volumes:
+        - name: token
+          persistentVolumeClaim:
+            claimName: hsm-token
+        - name: workspace
+          emptyDir: {}

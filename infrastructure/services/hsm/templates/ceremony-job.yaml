@@ -1,0 +1,109 @@
+---
+# One-time HSM key ceremony Job (Makefile/CI-driven, NOT part of the kustomize render).
+#
+# The Makefile target `sscs-hsm-cluster-ceremony` (or the GitHub CI `hsm:sign` job in
+# .github/actions/hsm-signing.yml) sed-substitutes the __PLACEHOLDER__ tokens below,
+# applies this Job, waits for completion, and captures the public key PEM printed
+# between the SSCS_HSM_PUBLIC_KEY_BEGIN/END markers from the Job logs.
+#
+# The script is idempotent (mirrors the host `sscs-hsm-setup` target): it initialises
+# the SoftHSM token only if absent and generates the key pair only if absent, so
+# re-running the ceremony is safe. The private key is created non-exportable and
+# never leaves the token (PVC). The public key is also pushed to the GitHub generic
+# package registry (hsm-public-key.pub) so CI/CD consumers can pin it without
+# cluster access.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: hsm-ceremony
+  namespace: __NAMESPACE__
+  labels:
+    app.kubernetes.io/name: hsm-ceremony
+    app.kubernetes.io/component: hsm-ceremony
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: hsm-ceremony
+        app.kubernetes.io/component: hsm-ceremony
+    spec:
+      serviceAccountName: hsm-signer
+      restartPolicy: Never
+      containers:
+        - name: ceremony
+          image: __IMAGE__
+          command:
+            - /bin/bash
+            - -c
+            - |
+              set -e
+              MOD="__MODULE__"
+              TOKENDIR="__TOKEN_DIR__"
+              PIN=$(printf '%s' "$COSIGN_PKCS11_PIN" | tr -d '\r\n')
+
+              # NOTE Token listing uses cosign's pkcs11-tool wrapper (the bare opensc pkcs11-tool has no --list-tokens option; it uses -T). This
+              # matches the host sscs-hsm-list-tokens target.
+              if ! cosign pkcs11-tool list-tokens --module-path "$MOD" 2>/dev/null | grep -q "__TOKEN_LABEL__"; then
+                echo "initialising SoftHSM token __TOKEN_LABEL__"
+                softhsm2-util --init-token --free --label "__TOKEN_LABEL__" --pin "$PIN" --so-pin "$PIN"
+              else
+                echo "token __TOKEN_LABEL__ already present"
+              fi
+
+              if pkcs11-tool --module "$MOD" --login --login-type user --pin "$PIN" --list-objects --type privkey --label "__KEY_LABEL__" 2>/dev/null | grep -q "__KEY_LABEL__"; then
+                echo "key __KEY_LABEL__ already present"
+              else
+                echo "generating key pair __KEY_LABEL__ (__KEY_TYPE__)"
+                pkcs11-tool --module "$MOD" --login --login-type user --pin "$PIN" --keypairgen --key-type "__KEY_TYPE__" --id 01 --label "__KEY_LABEL__"
+              fi
+
+              pkcs11-tool --module "$MOD" --login --login-type user --pin "$PIN" --type pubkey --label "__KEY_LABEL__" --read-object -o /tmp/spki.der
+              openssl pkey -pubin -inform DER -in /tmp/spki.der -outform PEM > "$TOKENDIR/hsm-public-key.pub"
+              rm -f /tmp/spki.der
+              echo "public key written to $TOKENDIR/hsm-public-key.pub"
+              echo "=== SSCS_HSM_PUBLIC_KEY_BEGIN ==="
+              cat "$TOKENDIR/hsm-public-key.pub"
+              echo "=== SSCS_HSM_PUBLIC_KEY_END ==="
+
+              # The registry publish is best-effort: the ceremony core (token/key init + public key export) is the critical part and must not be
+              # blocked by registry auth. When HSM_REGISTRY_USER is unset (local / air-gapped) or the push is rejected (e.g. the generic package
+              # registry needs a PAT with write_package_registry, not the container-registry creds), we warn and still complete.
+              if [ -z "$HSM_REGISTRY_USER" ]; then
+                echo "HSM_REGISTRY_USER not set; skipping registry publish"
+              elif curl -fsSL -u "$HSM_REGISTRY_USER:$HSM_REGISTRY_PASSWORD" \
+                --upload-file "$TOKENDIR/hsm-public-key.pub" "__PACKAGE_URL__/hsm-public-key.pub"; then
+                echo "public key published to __PACKAGE_URL__/hsm-public-key.pub"
+              else
+                echo "WARNING: failed to publish public key to the registry (check HSM_REGISTRY_USER/PASSWORD); ceremony core succeeded"
+              fi
+          env:
+            - name: COSIGN_PKCS11_PIN
+              valueFrom:
+                secretKeyRef:
+                  name: hsm-pin
+                  key: pin
+            - name: HSM_REGISTRY_USER
+              valueFrom:
+                secretKeyRef:
+                  name: hsm-registry
+                  key: username
+                  optional: true
+            - name: HSM_REGISTRY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: hsm-registry
+                  key: password
+                  optional: true
+            - name: SOFTHSM2_CONF
+              value: /etc/softhsm/softhsm2.conf
+            - name: HOME
+              value: /workspace
+          volumeMounts:
+            - name: token
+              mountPath: __TOKEN_DIR__
+      volumes:
+        - name: token
+          persistentVolumeClaim:
+            claimName: hsm-token
