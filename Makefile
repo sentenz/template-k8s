@@ -85,14 +85,16 @@ githooks-lefthook-deinitialize:
 # ─── Skills Manager ──────────────────────────────────────────────────────────────────────────────
 
 ## Provision new Agent Skills into the project environment
-skills-agent-add:
-	DISABLE_TELEMETRY=1 skills add git@gitlab.samscm.net:development-environment/templates/skills.git
-.PHONY: skills-agent-add
+agent-skills-add:
+	DISABLE_TELEMETRY=1 \
+	npx skills add sentenz/skills -y
+.PHONY: agent-skills-add
 
 ## Synchronize and update existing Agent Skills in the project environment
-skills-agent-update:
-	DISABLE_TELEMETRY=1 skills update git@gitlab.samscm.net:development-environment/templates/skills.git
-.PHONY: skills-agent-update
+agent-skills-update:
+	DISABLE_TELEMETRY=1 \
+	npx skills update --source sentenz/skills -y
+.PHONY: agent-skills-update
 
 # ─── Kubernetes Manager ──────────────────────────────────────────────────────────────────────────
 
