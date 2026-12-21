@@ -22,7 +22,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Run Trivy Filesystem Scan
-        uses: sentenz/actions/trivy@17f300051e4d2cc845b94dadfc14ce399bed32ce # 1.8.5
+        uses: sentenz/actions/trivy@7c146d1d7ddad30627aeb8eebfa405701f65ba42 # 1.8.7
         with:
           exit-code: "1"
           scan-type: fs
@@ -32,7 +32,7 @@ jobs:
 
       - name: Upload results to GitHub Security
         if: always() && github.ref_type != 'tag'
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy-results.sarif
         continue-on-error: false
@@ -48,7 +48,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Run Trivy Config Scan
-        uses: sentenz/actions/trivy@17f300051e4d2cc845b94dadfc14ce399bed32ce # 1.8.5
+        uses: sentenz/actions/trivy@7c146d1d7ddad30627aeb8eebfa405701f65ba42 # 1.8.7
         with:
           exit-code: "1"
           scan-type: config
@@ -59,7 +59,7 @@ jobs:
 
       - name: Upload Trivy Config Scan
         if: always() && github.ref_type != 'tag'
-        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy-iac.sarif
         continue-on-error: false
@@ -74,7 +74,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Run SBOM Generation (CycloneDX)
-        uses: sentenz/actions/trivy@17f300051e4d2cc845b94dadfc14ce399bed32ce # 1.8.5
+        uses: sentenz/actions/trivy@7c146d1d7ddad30627aeb8eebfa405701f65ba42 # 1.8.7
         with:
           scan-type: sbom-generate
           scan-target: "."
@@ -82,7 +82,7 @@ jobs:
           output: sbom.cdx.json
 
       - name: Run SBOM Generation (SPDX)
-        uses: sentenz/actions/trivy@17f300051e4d2cc845b94dadfc14ce399bed32ce # 1.8.5
+        uses: sentenz/actions/trivy@7c146d1d7ddad30627aeb8eebfa405701f65ba42 # 1.8.7
         with:
           scan-type: sbom-generate
           scan-target: "."
@@ -113,7 +113,7 @@ jobs:
           name: sbom-files
 
       - name: Scan SBOM for vulnerabilities
-        uses: sentenz/actions/trivy@17f300051e4d2cc845b94dadfc14ce399bed32ce # 1.8.5
+        uses: sentenz/actions/trivy@7c146d1d7ddad30627aeb8eebfa405701f65ba42 # 1.8.7
         with:
           exit-code: "1"
           scan-type: sbom
@@ -130,7 +130,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Run License Compliance Scan
-        uses: sentenz/actions/trivy@17f300051e4d2cc845b94dadfc14ce399bed32ce # 1.8.5
+        uses: sentenz/actions/trivy@7c146d1d7ddad30627aeb8eebfa405701f65ba42 # 1.8.7
         with:
           exit-code: "1"
           scan-type: fs
