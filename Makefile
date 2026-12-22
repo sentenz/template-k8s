@@ -99,7 +99,7 @@ agent-skills-update:
 # ─── Kubernetes Manager ──────────────────────────────────────────────────────────────────────────
 
 # K8S_KIND_IMAGE ?= $(notdir $(shell git rev-parse --show-toplevel 2>/dev/null)):$(or $(shell git tag --sort=-creatordate | head -n 1),latest)
-K8S_KIND_IMAGE ?= ghcr.io/sentenz/k8s:2.1.19@sha256:ff6e15627067fc522cb2511f3216dc85bcf7839d6317229a64dec8c56baafbdd
+K8S_KIND_IMAGE ?= ghcr.io/sentenz/k8s:2.2.0@sha256:d49739d64ca6d16130370f4bd6eb27a2741fbe2c02b0d3a4ed643534aee41328
 
 # Validate the selected cluster composition before Kubernetes operations
 k8s-validate:
@@ -137,7 +137,7 @@ k8s-teardown:
 	@rm -f "$(K8S_KUBECONFIG)"
 .PHONY: k8s-teardown
 
-K8S_TOOLS_IMAGE ?= alpine/k8s:1.37.3@sha256:13dc944ef9f90986517337e9145e0f25457a825ff2b5c285e06252542326e5aa
+K8S_TOOLS_IMAGE ?= alpine/k8s:1.38.0@sha256:458c9a0c7d1d2b41405b932f03a55d0564b303d29ef65b6e7fbfdd0c989b47a9
 K8S_TOOLS_ALIAS := docker run --rm --network host --volume "$(CURDIR):/workspace" --workdir /workspace "$(K8S_TOOLS_IMAGE)"
 
 # Interactive user confirmation before proceeding with Kubernetes Deploy & Destroy
@@ -328,7 +328,7 @@ helm-render-charts:
 
 # ─── Dependency Manager ──────────────────────────────────────────────────────────────────────────
 
-DEPENDENCY_RENOVATE_IMAGE ?= docker.io/renovate/renovate:45.25.3@sha256:46f9ee693b7dddb57e3587998ad9897b0101a494787a0a5d5bfc6e305e91bd18
+DEPENDENCY_RENOVATE_IMAGE ?= docker.io/renovate/renovate:45.45.3@sha256:87939d14a09bd12fb0ce508e7ec9dfe8b69c4be417cf356ae94440b22edbf720
 DEPENDENCY_RENOVATE_ALIAS := docker run --rm -v "${PWD}:/workspace" -w /workspace -e LOG_LEVEL=debug -e RENOVATE_REPOSITORIES -e RENOVATE_TOKEN=$(RENOVATE_TOKEN) "$(DEPENDENCY_RENOVATE_IMAGE)"
 
 ## Update project dependencies locally using Renovate and generate a report
@@ -751,7 +751,7 @@ policy-conftest-test:
 	$(POLICY_CONFTEST_ALIAS) test "$(filter-out $@,$(MAKECMDGOALS))" > logs/policy/conftest-report.json 2>&1
 .PHONY: policy-conftest-test
 
-POLICY_REGAL_IMAGE ?= ghcr.io/open-policy-agent/regal:0.43.0@sha256:29460f0ec1340d37f6c0c74bcbd88dd232fd8382c7a2337f0684415bd4c46da1
+POLICY_REGAL_IMAGE ?= ghcr.io/open-policy-agent/regal:0.45.0@sha256:9547ecb817630984044c32fa78a84613fbeb0048324c07ea0003086ae0fb17d7
 POLICY_REGAL_ALIAS := docker run --rm --user "$(shell id -u):$(shell id -g)" -v "${PWD}:/workspace" -w /workspace "$(POLICY_REGAL_IMAGE)"
 
 # Usage: make policy-regal-lint <filepath>
@@ -770,7 +770,7 @@ policy-regal-lint:
 
 # ─── SAST Manager ────────────────────────────────────────────────────────────────────────────────
 
-SAST_SEMGREP_IMAGE ?= semgrep/semgrep:1.188.0@sha256:6b9720fe4840fd9469f9189ce61a8cfa5ff6200c786e7ef5a822c3ec58f880c8
+SAST_SEMGREP_IMAGE ?= semgrep/semgrep:1.190.0@sha256:7addb2e70ff1a67e571b3b5ace219c6148b3cb0ba533008a6e1cf5d6ef164402
 SAST_SEMGREP_ALIAS := docker run --rm -v "${PWD}:/workspace" -w /workspace "$(SAST_SEMGREP_IMAGE)"
 SAST_SEMGREP_FILES ?= .
 SAST_SEMGREP_FILTER = $(if $(strip $(SAST_SEMGREP_FILES)),$(SAST_SEMGREP_FILES),.)
@@ -982,7 +982,7 @@ sast-gitleaks-staged:
 	docker run --rm -v "${PWD}:/workspace" -w /workspace "$(SAST_IMAGE_GITLEAKS)" protect --redact --staged --source /workspace --report-format json --report-path logs/sast/gitleaks-protect.json 2>&1
 .PHONY: sast-gitleaks-staged
 
-SAST_IMAGE_TRUFFLEHOG ?= trufflesecurity/trufflehog:3.100.1@sha256:9c7a8325d43a4af2960d3f21d61a08981d8a1bf0542e007efa2e47097e386452
+SAST_IMAGE_TRUFFLEHOG ?= trufflesecurity/trufflehog:3.100.2@sha256:95a65156437eb1a8c5504806f2cea2052a2d0ca08d105a44eae22017fe979332
 
 ## Scan local filesystem for leaked secrets using TruffleHog and generate a report
 sast-trufflehog-fs:
@@ -1000,7 +1000,7 @@ sast-trufflehog-git:
 
 # ─── Software Supply Chain Security (SSCS) ───────────────────────────────────────────────────────
 
-SSCS_COSIGN_IMAGE ?= ghcr.io/sigstore/cosign/cosign:v3.1.6@sha256:7d08ec40d6f6fd9ced81a498c367ee6d4dd90d73218f58a791f78661bdbef769
+SSCS_COSIGN_IMAGE ?= ghcr.io/sigstore/cosign/cosign:v3.1.7@sha256:14c59b6bf8c81a92558aef3628978860e0ca4997797cff8d1bb363d61266134d
 
 # OCI registry for cosign sign/verify and docker push (environment-aware).
 # All environments use the Container Registry (public CA — no self-signed
