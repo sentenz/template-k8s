@@ -1,0 +1,30 @@
+---
+ctlog:
+  enabled: false
+server:
+  args:
+    disable_ct_log: true
+  ingress:
+    http:
+      hosts:
+        - host: fulcio.localhost
+          path: /
+  ingresses:
+    - name: gce-ingress
+      enabled: false
+      http: true
+      grpc: true
+      className: gce
+      hosts:
+        - host: fulcio.sigstoretest.dev
+          path: /
+          pathType: Prefix
+      tls: []
+      annotations: {}
+      staticGlobalIP: lb-ext-ip
+      frontendConfigSpec:
+        redirectToHttps:
+          enabled: false
+      backendConfigSpec:
+        logging:
+          enable: true

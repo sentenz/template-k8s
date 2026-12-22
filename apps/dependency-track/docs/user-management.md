@@ -15,6 +15,10 @@ The recommendations below distinguish **documented** Dependency-Track behaviour 
 - [6. Portfolio Access Control interaction](#6-portfolio-access-control-interaction)
 - [7. Provisioning with the tooling](#7-provisioning-with-the-tooling)
 - [8. Operational runbook](#8-operational-runbook)
+  - [8.1. Create a service account for a new pipeline](#81-create-a-service-account-for-a-new-pipeline)
+  - [8.2. Stop a compromised pipeline](#82-stop-a-compromised-pipeline)
+  - [8.3. Rotate a service-account key](#83-rotate-a-service-account-key)
+  - [8.4. Clean up an orphan user](#84-clean-up-an-orphan-user)
 - [9. References](#9-references)
 
 ## 1. User types
@@ -80,11 +84,11 @@ Team API keys belong to a team and carry that team's permissions, but they do **
 | Audit trail                           | Team                   | The service account's username                                     |
 
 > [!RECOMMENDATION]
-> Start new integrations on service accounts. The existing `*-ci` teams (e.g. `samson-group-mantis-ci`, `samson-sed-flow-2000-ci`) are the old model — one shared key per team. Migrate each to a distinct service account so every pipeline has its own identity, its own (narrow) permission set, and can be suspended independently.
+> Start new integrations on service accounts. The existing `*-ci` teams (e.g. `org-group-mantis-ci`, `org-sed-group-2000-ci`) are the old model — one shared key per team. Migrate each to a distinct service account so every pipeline has its own identity, its own (narrow) permission set, and can be suspended independently.
 
 ### 4.2. Naming and lifecycle
 
-- **Naming.** Use `svc:<org>-<group>-<product>-<purpose>`, e.g. `svc:samson-mantis-ci`. The name after `svc:` is what the API path uses; the full username is `svc:` + name.
+- **Naming.** Use `svc:<org>-<group>-<product>-<purpose>`, e.g. `svc:org-mantis-ci`. The name after `svc:` is what the API path uses; the full username is `svc:` + name.
 - **Permissions.** Grant the minimum set directly (e.g. `BOM_UPLOAD` for an uploader). Prefer direct permissions for a single tool over creating a one-member team.
 - **API keys.** A key's plain text is returned **exactly once** at creation and cannot be read back (only its hash is stored). Capture it into the CI secret store immediately. Keys can be individually deleted.
 - **Suspension vs. deletion.** Suspend to stop access while keeping keys and bindings for re-enablement. Deleting a service account also deletes its API keys and its workload identity bindings.
@@ -113,7 +117,7 @@ A user joins one team of each kind; effective rights are the union of all teams'
 > **This deployment uses the split for service accounts and the combined model for human teams.**
 >
 > - **Service accounts** (the `*-ci` automation): each `*-ci` team is a **pure access team** (ACL only), and the service account holds its capabilities **directly** (`BOM_UPLOAD`, `PROJECT_CREATION_UPLOAD`). This was applied by `tools/migrate-ci-permissions.py` (idempotent). Revoking a service account's capability is then a single explicit action (revoke the permission from the account, or suspend it) rather than a team-membership change, and the team's ACL still scopes *where* it can act.
-> - **Human teams** (e.g. `samson-group-mantis-team`): still **combined** — the team holds both the permissions and the ACL, and members inherit both. That is a valid, simpler choice for people.
+> - **Human teams** (e.g. `org-group-mantis-team`): still **combined** — the team holds both the permissions and the ACL, and members inherit both. That is a valid, simpler choice for people.
 >
 > The [least-privilege-access-control-model.md](least-privilege-access-control-model.md) describes the split; this document records the actual convention. Keep the two styles consistent within their scope (service accounts vs. humans) and document any deviation.
 
@@ -171,10 +175,10 @@ Behaviour:
 
 ### 8.1. Create a service account for a new pipeline
 
-1. Create the account (UI or `POST /api/v2/service-accounts` with `{"name": "samson-mantis-ci"}`).
-2. Grant the minimum permissions directly (`POST /api/v1/{PERMISSION}/user/svc:samson-mantis-ci`), e.g. `BOM_UPLOAD`.
+1. Create the account (UI or `POST /api/v2/service-accounts` with `{"name": "org-mantis-ci"}`).
+2. Grant the minimum permissions directly (`POST /api/v1/{PERMISSION}/user/svc:org-mantis-ci`), e.g. `BOM_UPLOAD`.
 3. Add it to the relevant access team for ACL scope (`PUT /api/v1/user/membership`).
-4. Issue an API key (`POST /api/v2/service-accounts/samson-mantis-ci/api-keys`) and store the returned key in the CI secret store.
+4. Issue an API key (`POST /api/v2/service-accounts/org-mantis-ci/api-keys`) and store the returned key in the CI secret store.
 5. Record the account in `portfolio-export.json` so it is reprovisioned on other instances.
 
 ### 8.2. Stop a compromised pipeline

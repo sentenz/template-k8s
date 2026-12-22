@@ -1,6 +1,7 @@
 {
   "recommendations": [
     "ms-kubernetes-tools.vscode-kubernetes-tools",
+    "ms-azuretools.vscode-containers",
     "docker.docker",
     "redhat.vscode-yaml",
     "sonarsource.sonarlint-vscode",

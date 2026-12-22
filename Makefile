@@ -85,14 +85,16 @@ githooks-lefthook-deinitialize:
 # ─── Skills Manager ──────────────────────────────────────────────────────────────────────────────
 
 ## Provision new Agent Skills into the project environment
-skills-agent-add:
-	DISABLE_TELEMETRY=1 skills add git@gitlab.samscm.net:development-environment/templates/skills.git
-.PHONY: skills-agent-add
+agent-skills-add:
+	DISABLE_TELEMETRY=1 \
+	npx skills add sentenz/skills -y
+.PHONY: agent-skills-add
 
 ## Synchronize and update existing Agent Skills in the project environment
-skills-agent-update:
-	DISABLE_TELEMETRY=1 skills update git@gitlab.samscm.net:development-environment/templates/skills.git
-.PHONY: skills-agent-update
+agent-skills-update:
+	DISABLE_TELEMETRY=1 \
+	npx skills update --source sentenz/skills -y
+.PHONY: agent-skills-update
 
 # ─── Kubernetes Manager ──────────────────────────────────────────────────────────────────────────
 
@@ -135,7 +137,7 @@ k8s-teardown:
 	@rm -f "$(K8S_KUBECONFIG)"
 .PHONY: k8s-teardown
 
-K8S_TOOLS_IMAGE ?= alpine/k8s:1.37.2@sha256:7a82aeefea3d554a43a8676b137f2b88bae6c1fe11c13862b191b3a086cc28c0
+K8S_TOOLS_IMAGE ?= alpine/k8s:1.37.3@sha256:13dc944ef9f90986517337e9145e0f25457a825ff2b5c285e06252542326e5aa
 K8S_TOOLS_ALIAS := docker run --rm --network host --volume "$(CURDIR):/workspace" --workdir /workspace "$(K8S_TOOLS_IMAGE)"
 
 # Interactive user confirmation before proceeding with Kubernetes Deploy & Destroy
@@ -203,7 +205,7 @@ k8s-observability:
 
 # ─── Helm Charts ─────────────────────────────────────────────────────────────────────────────────
 
-K8S_HELM_IMAGE ?= alpine/helm:4.3.2@sha256:a3b9d617c0c30a6c488cebb429c4ba83995a26dc2184599af5fd408a361b2e67
+K8S_HELM_IMAGE ?= alpine/helm:4.3.3@sha256:7a67b35df96f2ebc295072d4748a82853224c8ea70eed5aaddc107482d0589ba
 K8S_HELM_ALIAS := docker run --rm -v "$(CURDIR):/workspace" -w /workspace "$(K8S_HELM_IMAGE)"
 # Extra `helm template` --set arguments. Defaults to pinning `image.tag`; charts
 # that pin images by digest (e.g. the Sigstore charts) override this to empty.
@@ -326,7 +328,7 @@ helm-render-charts:
 
 # ─── Dependency Manager ──────────────────────────────────────────────────────────────────────────
 
-DEPENDENCY_RENOVATE_IMAGE ?= docker.io/renovate/renovate:45.4.0@sha256:fee4fdbe137e25cfaa5f4a53f6be4869afae9fd6e32dc94c8855554d8f020f89
+DEPENDENCY_RENOVATE_IMAGE ?= docker.io/renovate/renovate:45.25.3@sha256:46f9ee693b7dddb57e3587998ad9897b0101a494787a0a5d5bfc6e305e91bd18
 DEPENDENCY_RENOVATE_ALIAS := docker run --rm -v "${PWD}:/workspace" -w /workspace -e LOG_LEVEL=debug -e RENOVATE_REPOSITORIES -e RENOVATE_TOKEN=$(RENOVATE_TOKEN) "$(DEPENDENCY_RENOVATE_IMAGE)"
 
 ## Update project dependencies locally using Renovate and generate a report
@@ -338,19 +340,17 @@ dependency-renovate-update:
 
 # ─── SBOM Manager ────────────────────────────────────────────────────────────────────────────────
 
-SBOM_CONTAINER_IMAGE ?= ghcr.io/sentenz/sbom-cli:v1.0.6@sha256:6ba64640f06b7505fc4566e7ae0ae880fb727db62aa3e58ae04258f98bfc3ff0
-SBOM_CONTAINER_ALIAS := docker run --rm --network=host -v "${PWD}:/workspace" -w /workspace "$(SBOM_CONTAINER_IMAGE)"
+SBOM_CONTAINER_IMAGE ?= github.com/sbom:1.1.9@sha256:daa7fbeb2158141917aa1267422055a1c523be064a65b9cfe2ada9f6e95e029e
+SBOM_CONTAINER_ALIAS := docker run --rm --network=host --add-host=dependency-track.localhost:127.0.0.1 -v "${PWD}:/workspace" -w /workspace "$(SBOM_CONTAINER_IMAGE)"
+SBOM_FILE ?= logs/sbom/sbom-image.cdx.json
 
-SBOM_FILE_ENV ?= .env
-SBOM_FILE_CDX ?= logs/sbom/sbom-image.cdx.json
-
-# Usage: make sbom-upload SBOM_FILE_ENV=".env.stage" SBOM_FILE_CDX="logs/sbom/sbom-image.cdx.json"
+# Usage: make sbom-upload SBOM_FILE=<path-to-sbom-file>
 #
 ## Upload SBOM to the SCA platform and generate a report
 sbom-upload:
 	@mkdir -p logs/sbom
 
-	$(SBOM_CONTAINER_ALIAS) --env-file "$(SBOM_FILE_ENV)" upload --file "$(SBOM_FILE_CDX)" 2>&1 | tee logs/sbom/upload.log
+	$(SBOM_CONTAINER_ALIAS) upload --file "$(SBOM_FILE)" 2>&1 | tee logs/sbom/upload.log
 .PHONY: sbom-upload
 
 # ─── Dependency-Track Manager ────────────────────────────────────────────────────────────────────
@@ -752,7 +752,7 @@ policy-conftest-test:
 .PHONY: policy-conftest-test
 
 POLICY_REGAL_IMAGE ?= ghcr.io/open-policy-agent/regal:0.43.0@sha256:29460f0ec1340d37f6c0c74bcbd88dd232fd8382c7a2337f0684415bd4c46da1
-POLICY_REGAL_ALIAS := docker run --rm -v "${PWD}:/workspace" -w /workspace "$(POLICY_REGAL_IMAGE)"
+POLICY_REGAL_ALIAS := docker run --rm --user "$(shell id -u):$(shell id -g)" -v "${PWD}:/workspace" -w /workspace "$(POLICY_REGAL_IMAGE)"
 
 # Usage: make policy-regal-lint <filepath>
 #
@@ -770,7 +770,7 @@ policy-regal-lint:
 
 # ─── SAST Manager ────────────────────────────────────────────────────────────────────────────────
 
-SAST_SEMGREP_IMAGE ?= semgrep/semgrep:1.186.0@sha256:6e1b04340e60e910fbb4ddbf3c857ab0918f064417ad5ac530014ccb3cf8c8f1
+SAST_SEMGREP_IMAGE ?= semgrep/semgrep:1.188.0@sha256:6b9720fe4840fd9469f9189ce61a8cfa5ff6200c786e7ef5a822c3ec58f880c8
 SAST_SEMGREP_ALIAS := docker run --rm -v "${PWD}:/workspace" -w /workspace "$(SAST_SEMGREP_IMAGE)"
 SAST_SEMGREP_FILES ?= .
 SAST_SEMGREP_FILTER = $(if $(strip $(SAST_SEMGREP_FILES)),$(SAST_SEMGREP_FILES),.)
@@ -782,7 +782,7 @@ sast-semgrep-scan:
 	$(SAST_SEMGREP_ALIAS) semgrep scan --config auto --error --json --output logs/sast/semgrep.json $(SAST_SEMGREP_FILTER) 2> logs/sast/semgrep.log
 .PHONY: sast-semgrep-scan
 
-SAST_TRIVY_IMAGE ?= aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+SAST_TRIVY_IMAGE ?= aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
 SAST_TRIVY_ALIAS := docker run --rm -v "${PWD}:/workspace" -w /workspace "$(SAST_TRIVY_IMAGE)"
 SAST_TRIVY_FILES ?= .
 
@@ -1000,15 +1000,29 @@ sast-trufflehog-git:
 
 # ─── Software Supply Chain Security (SSCS) ───────────────────────────────────────────────────────
 
-SSCS_COSIGN_IMAGE ?= ghcr.io/sigstore/cosign/cosign:v3.1.5@sha256:191099139868a6cd02abae63f2919e0915dcaa7bcc22bda6fbd11fd0dd5599e7
-# --network host: cosign must reach the local registry (localhost:5000) and the
-# self-hosted Sigstore endpoints (fulcio.localhost / rekor.localhost) by name.
+SSCS_COSIGN_IMAGE ?= ghcr.io/sigstore/cosign/cosign:v3.1.6@sha256:7d08ec40d6f6fd9ced81a498c367ee6d4dd90d73218f58a791f78661bdbef769
+
+# OCI registry for cosign sign/verify and docker push (environment-aware).
+# All environments use the Container Registry (public CA — no self-signed
+# cert, no local proxy mapping). Authenticate with `docker login <host>`.
+#   dev/stage: github.com
+#   prod:      github.com
+# Defined before SSCS_COSIGN_ADD_HOSTS / SSCS_COSIGN_ALIAS (:= immediate expansion).
+SSCS_REGISTRY_HOST ?= github.com
+# Container Registry credentials (supply via the environment).
+SSCS_REGISTRY_USER ?= $(GITHUB_REGISTRY_USER)
+SSCS_REGISTRY_PASSWORD ?= $(GITHUB_REGISTRY_PASSWORD)
+
+# --network host: cosign must reach the self-hosted Sigstore endpoints
+# (fulcio.localhost / rekor.localhost) by name.
 # --add-host: *.localhost does not resolve inside containers (WSL2-only DNS), so
-# map the Sigstore hostnames to the local proxy that fronts the Kind cluster.
+# map the hostnames to the local proxy that fronts the Kind cluster. The registry
+# is a public hostname and needs no mapping.
 SSCS_COSIGN_ADD_HOSTS ?= --add-host fulcio.localhost:127.0.0.1 --add-host rekor.localhost:127.0.0.1
-# Self-signed ingress certificates (fulcio.localhost + rekor.localhost) that cosign must trust
-# to reach the self-hosted endpoints over TLS. Built from clusters/<env>/secrets/.
-SSCS_COSIGN_TRUST_BUNDLE ?= logs/sast/sigstore-ingress-ca.pem
+# Self-signed ingress certificates (fulcio.localhost + rekor.localhost) that cosign
+# must trust to reach the self-hosted endpoints over TLS. Built from
+# clusters/<env>/secrets/.
+SSCS_COSIGN_TRUST_BUNDLE ?= logs/sscs/sigstore-ingress-ca.pem
 # Pass the TLS trust bundle into the cosign container (mounted at /workspace).
 # Go falls back to the system roots if the file is absent, so this is safe for
 # all cosign targets (key-based flows included).
@@ -1017,30 +1031,161 @@ SSCS_COSIGN_TLS_ENV ?= -e SSL_CERT_FILE=/workspace/$(SSCS_COSIGN_TRUST_BUNDLE)
 # into the workspace; the image's default nonroot user cannot.
 SSCS_COSIGN_ALIAS := docker run --rm --user "$(shell id -u):$(shell id -g)" --network host $(SSCS_COSIGN_ADD_HOSTS) $(SSCS_COSIGN_TLS_ENV) -v "${PWD}:/workspace" -w /workspace "$(SSCS_COSIGN_IMAGE)"
 # Self-hosted Sigstore endpoints (see infrastructure/services/sigstore).
-SAST_FULCIO_URL ?= https://fulcio.localhost
-SAST_REKOR_URL ?= https://rekor.localhost
+SSCS_FULCIO_URL ?= https://fulcio.localhost
+SSCS_REKOR_URL ?= https://rekor.localhost
 # Kubernetes ServiceAccount identity for Fulcio (see infrastructure/services/sigstore/base/serviceaccount.yaml).
 # Fulcio's default config trusts Kubernetes SA tokens, so a minted token is a valid signing identity.
 SSCS_COSIGN_SA ?= cosign-dev
 SSCS_COSIGN_SA_NAMESPACE ?= fulcio-system
 # Fulcio CA chain secret (key `cert`) created by the chart's createcerts Job; used to verify signatures.
-SAST_FULCIO_CA_SECRET ?= fulcio-server-secret
-SAST_FULCIO_CA_NAMESPACE ?= fulcio-system
-SSCS_COSIGN_CA_FILE ?= logs/sast/fulcio-ca.pem
+SSCS_FULCIO_CA_SECRET ?= fulcio-server-secret
+SSCS_FULCIO_CA_NAMESPACE ?= fulcio-system
+SSCS_COSIGN_CA_FILE ?= logs/sscs/fulcio-ca.pem
 # CT-log (ctlog) public key secret, used to build the TrustedRoot for verification.
-SAST_CTLOG_PUBLIC_KEY_SECRET ?= ctlog-public-key
-SAST_CTLOG_NAMESPACE ?= ctlog-system
+SSCS_CTLOG_PUBLIC_KEY_SECRET ?= ctlog-public-key
+SSCS_CTLOG_NAMESPACE ?= ctlog-system
 # Sigstore TrustedRoot JSON bundling the self-hosted Fulcio CA, Rekor public key, and CT-log key.
-SSCS_COSIGN_TRUSTED_ROOT ?= logs/sast/trusted-root.json
+SSCS_COSIGN_TRUSTED_ROOT ?= logs/sscs/trusted-root.json
 # Sigstore signing config (cosign 3.x) pointing at the self-hosted Fulcio/Rekor endpoints.
-SSCS_COSIGN_SIGNING_CONFIG ?= logs/sast/signing-config.json
+SSCS_COSIGN_SIGNING_CONFIG ?= logs/sscs/signing-config.json
 # Fulcio expects identity tokens minted for audience `sigstore`.
 SSCS_COSIGN_AUDIENCE ?= sigstore
-# The OIDC issuer this cluster mints SA tokens with (verify with
-# `kubectl get --raw /.well-known/openid-configuration`).
-SSCS_COSIGN_OIDC_ISSUER ?= https://kubernetes.default.svc.cluster.local
-# The Fulcio certificate identity for the signing ServiceAccount, asserted at verify time.
-SSCS_COSIGN_IDENTITY = https://kubernetes.io/namespaces/$(SSCS_COSIGN_SA_NAMESPACE)/serviceaccounts/$(SSCS_COSIGN_SA)
+
+# kubernetes : sign as a Kubernetes ServiceAccount (the default, original flow).
+# github     : sign as a GitHub OAuth application (client_credentials) — non-interactive,
+#              CI-friendly. Opt-in: requires a configured GitHub OAuth app (see .env /
+#              values-fulcio.yaml) before switching with SSCS_COSIGN_IDENTITY_PROVIDER=github.
+SSCS_COSIGN_IDENTITY_PROVIDER ?= kubernetes
+# GitHub OIDC provider. The issuer is the GitHub instance (NOT the container
+# registry host). Fulcio must trust this issuer (see overlays/<env>/values-fulcio.yaml).
+ifeq ($(K8S_ENV),prod)
+	SSCS_GITHUB_OIDC_ISSUER ?= https://github.com
+	SSCS_GITHUB_OIDC_DOMAIN ?= github.com
+else
+	SSCS_GITHUB_OIDC_ISSUER ?= https://github.com
+	SSCS_GITHUB_OIDC_DOMAIN ?= github.com
+endif
+# GitHub OAuth application credentials (supply via the environment / .env).
+SSCS_GITHUB_OIDC_CLIENT_ID ?= $(GITHUB_OIDC_CLIENT_ID)
+SSCS_GITHUB_OIDC_CLIENT_SECRET ?= $(GITHUB_OIDC_CLIENT_SECRET)
+# Resolve the active OIDC issuer, signing-config operator, and verify-time
+# certificate identity based on the selected provider.
+ifeq ($(SSCS_COSIGN_IDENTITY_PROVIDER),github)
+	SSCS_COSIGN_OIDC_ISSUER ?= $(SSCS_GITHUB_OIDC_ISSUER)
+	SSCS_COSIGN_OIDC_OPERATOR ?= oidc
+	# Fulcio's `username` issuer type embeds the certificate SAN as
+	# `<sub>!<SubjectDomain>` (OtherName). cosign's --certificate-identity must match
+	# that SAN exactly. The `sub` is the GitHub application's numeric ID (read it from
+	# the minted token: `make sscs-cosign-github-token` then decode the JWT `sub`).
+	SSCS_COSIGN_IDENTITY ?= $(GITHUB_OIDC_IDENTITY)!$(SSCS_GITHUB_OIDC_DOMAIN)
+else
+	SSCS_COSIGN_OIDC_ISSUER ?= https://kubernetes.default.svc.cluster.local
+	SSCS_COSIGN_OIDC_OPERATOR ?= kubernetes
+	SSCS_COSIGN_IDENTITY = https://kubernetes.io/namespaces/$(SSCS_COSIGN_SA_NAMESPACE)/serviceaccounts/$(SSCS_COSIGN_SA)
+endif
+# Image reference to sign/verify (tag or digest), passed as IMAGE=<ref>.
+# A variable (not a positional arg) so make exits 0 on success.
+SSCS_COSIGN_IMAGE_REF ?= $(IMAGE)
+
+# Predicate type for `cosign attest`. NOTE the cosign type names:
+#   slsaprovenance1  -> SLSA v1 (https://slsa.dev/provenance/v1)   [default, modern]
+#   slsaprovenance   -> SLSA v0.2 (https://slsa.dev/provenance/v0.2)
+# The --predicate file must contain the PROVENANCE PREDICATE OBJECT ONLY (not a full
+# in-toto statement) — cosign builds the statement (subject + predicateType) itself.
+SSCS_SLSA_TYPE ?= slsaprovenance1
+# SLSA provenance predicate (the predicate object). Generated by sscs-cosign-slsa-provenance or
+# supplied by a real builder (e.g. GitHub CI attestation) via SSCS_SLSA_PREDICATE=<file>.
+SSCS_SLSA_PREDICATE ?= logs/sscs/slsa-provenance.json
+# The builder identity recorded in the provenance (defaults to the active signing identity).
+SSCS_SLSA_BUILDER ?= $(SSCS_COSIGN_IDENTITY)
+
+# ─── HSM (PKCS#11) key-based signing ────────────────────────────────────────────────────────────
+
+# cosign built with the `pkcs11key` tag + SoftHSM2/opensc (see container/softhsm/Dockerfile).
+# The official ghcr.io/sigstore/cosign image is distroless and NOT built with the pkcs11key tag,
+# so a custom image is required for HSM-backed (PKCS#11) blob signing/verification.
+SSCS_HSM_IMAGE ?= sscs-cosign-softhsm:dev
+# SoftHSM token directory (host). Bind-mounted into the container so the token and its
+# non-exportable private key persist across runs. Gitignored (.local/).
+SSCS_HSM_TOKEN_DIR ?= .local/sscs/softhsm/tokens
+# In-container paths (fixed by container/softhsm/Dockerfile).
+SSCS_HSM_MODULE ?= /usr/lib/softhsm/libsofthsm2.so
+SSCS_HSM_TOKEN_DIR_CONTAINER ?= /var/lib/softhsm/tokens
+# Token / key identifiers.
+SSCS_HSM_TOKEN_LABEL ?= sscs-token
+SSCS_HSM_KEY_LABEL ?= sscs-release-key
+# Key type for keypairgen. EC P-256 matches cosign's default ecdsa-sha2-256-nistp256.
+SSCS_HSM_KEY_TYPE ?= EC:prime256v1
+# PIN: supply via the environment / .env (SSCS_HSM_PIN). Never hardcode it.
+SSCS_HSM_PIN ?=
+# Exported public key (distributed with the artifact for offline device verification).
+SSCS_HSM_PUBLIC_KEY ?= logs/sscs/hsm-public-key.pub
+# PKCS#11 URI cosign uses to locate the signing key. cosign's URI format puts
+# module-path in the QUERY string (after ?), and uses the TOKEN LABEL (not slot-id)
+# because SoftHSM assigns slot IDs dynamically (by token serial), so a fixed
+# slot-id is not stable across runs.
+SSCS_HSM_PKCS11_URI ?= pkcs11:token=$(SSCS_HSM_TOKEN_LABEL);object=$(SSCS_HSM_KEY_LABEL)?module-path=$(SSCS_HSM_MODULE)
+
+# ─── HSM in-cluster (Kubernetes) signing ────────────────────────────────────────────────────────
+
+# The in-cluster flow runs the same cosign+SoftHSM image inside the cluster (namespace
+# hsm-system) against a SoftHSM token on a PVC, driven by ephemeral Jobs. It is the
+# in-cluster counterpart of the host-based sscs-hsm-* targets above and reuses the same
+# image, PKCS#11 identifiers, and offline cosign flags. The keyless stack is untouched.
+#
+# The signer image is pushed to the Container Registry (sscs-hsm-image-push) and
+# pulled in-cluster via the registry-pull imagePullSecret (copied into hsm-system by
+# sscs-hsm-cluster-deploy). The PIN is read from the local .env (SSCS_HSM_PIN) and written
+# to the hsm-pin Secret by sscs-hsm-cluster-deploy.
+SSCS_HSM_IMAGE_REPO ?= $(SSCS_REGISTRY_HOST)/development-environment/ci-cd/manager/sscs-cosign-softhsm
+SSCS_HSM_IMAGE_TAG ?= dev
+SSCS_HSM_CLUSTER_IMAGE ?= $(SSCS_HSM_IMAGE_REPO):$(SSCS_HSM_IMAGE_TAG)
+SSCS_HSM_NAMESPACE ?= hsm-system
+SSCS_HSM_PULL_SECRET ?= registry-pull
+SSCS_HSM_PULL_SECRET_SOURCE_NAMESPACE ?= sigstore-registry
+SSCS_HSM_SERVICE_DIR ?= infrastructure/services/hsm
+
+# ─── HSM artifact I/O (GitHub generic package registry) ────────────────────────────────────────
+# The in-cluster signing/ceremony Jobs do their own artifact I/O against the GitHub generic
+# package registry (the single distribution point for the firmware BIN + signature bundle +
+# pinned public key): the signing Job fetches the blob, signs it, and pushes the bundle back;
+# the ceremony Job pushes the public key. No kubectl cp — the Jobs are self-contained, which
+# is what makes the flow CI/CD-ready (see .github/actions/hsm-signing.yml).
+#
+# SSCS_HSM_PACKAGE_URL is the base URL up to (not including) the filename:
+#   <base>/<filename>            -> the artifact
+#   <base>/<filename>.hsm.sigbundle -> the HSM signature bundle
+#   <base>/hsm-public-key.pub    -> the pinned public key
+# The project path is URL-encoded (development-environment%2Fci-cd%2Fmanager); a numeric
+# project ID may be substituted if the path form is fragile.
+ifeq ($(K8S_ENV),prod)
+	SSCS_HSM_GITHUB_HOST ?= https://github.com
+else
+	SSCS_HSM_GITHUB_HOST ?= https://github.com
+endif
+# Firmware package version (generic package registry path segment). Override to
+# release a new version, e.g. FIRMWARE_VERSION=1.0.1 (kept in sync with the
+# FIRMWARE_VERSION variable in CI/CD).
+FIRMWARE_VERSION ?= 1.0.8
+SSCS_HSM_PACKAGE_URL ?= $(SSCS_HSM_GITHUB_HOST)/api/v4/projects/development-environment%2Fci-cd%2Fmanager/packages/generic/firmware/$(FIRMWARE_VERSION)
+# Package-registry credentials (defaults to the GitHub registry credentials). Written to
+# the hsm-registry Secret by sscs-hsm-cluster-deploy; the Jobs use them for basic auth.
+HSM_REGISTRY_USER ?= $(GITHUB_REGISTRY_USER)
+HSM_REGISTRY_PASSWORD ?= $(HSM_SIGNING_TOKEN)
+SSCS_HSM_REGISTRY_USER ?= $(HSM_REGISTRY_USER)
+SSCS_HSM_REGISTRY_PASSWORD ?= $(HSM_REGISTRY_PASSWORD)
+
+# Run cosign/softhsm as the host user so the token dir + workspace are writable.
+# No --network host / --add-host / TLS: the HSM flow is fully offline.
+#   COSIGN_PKCS11_PIN  cosign's PIN mechanism (sign/verify). opensc's pkcs11-tool
+#                      (setup/public-key) does NOT read it — those targets pass the
+#                      PIN via --pin "$$COSIGN_PKCS11_PIN" (this opensc build has no
+#                      --pin-file).
+#   HOME=/workspace    cosign's TUF client initialises a cache under $HOME even for
+#                      offline ops; the image's default HOME=/ is not writable by the
+#                      host user (else "mkdir /.sigstore: permission denied").
+#   SOFTHSM2_CONF      points SoftHSM at the in-container config (token dir).
+SSCS_HSM_ALIAS := docker run --rm --user "$(shell id -u):$(shell id -g)" -e HOME=/workspace -e COSIGN_PKCS11_PIN="$(SSCS_HSM_PIN)" -e SOFTHSM2_CONF=/etc/softhsm/softhsm2.conf -v "$(abspath $(SSCS_HSM_TOKEN_DIR)):$(SSCS_HSM_TOKEN_DIR_CONTAINER)" -v "${PWD}:/workspace" -w /workspace "$(SSCS_HSM_IMAGE)"
 
 ## Generate Cosign key pair
 sscs-cosign-generate-key-pair:
@@ -1064,7 +1209,9 @@ sscs-cosign-attest:
 		exit 1; \
 	fi
 
-	$(SSCS_COSIGN_ALIAS) attest --key cosign.key --type cyclonedx --predicate logs/sbom/sbom.cdx.json "$(filter-out $@,$(MAKECMDGOALS))"
+	@mkdir -p logs/sscs
+
+	$(SSCS_COSIGN_ALIAS) attest --key cosign.key --type cyclonedx --predicate logs/sbom/sbom.cdx.json "$(filter-out $@,$(MAKECMDGOALS))" > logs/sscs/cosign-attest.log 2>&1
 .PHONY: sscs-cosign-attest
 
 # Usage: make sscs-cosign-verify <image_name>
@@ -1080,9 +1227,9 @@ sscs-cosign-verify:
 		exit 1; \
 	fi
 
-	@mkdir -p logs/sast
+	@mkdir -p logs/sscs
 
-	$(SSCS_COSIGN_ALIAS) verify-attestation --key cosign.pub --type cyclonedx "$(filter-out $@,$(MAKECMDGOALS))" > logs/sbom/sbom.cdx.intoto.jsonl 2> logs/sast/cosign-verify.log
+	$(SSCS_COSIGN_ALIAS) verify-attestation --key cosign.pub --type cyclonedx "$(filter-out $@,$(MAKECMDGOALS))" > logs/sbom/sbom.cdx.intoto.jsonl 2> logs/sscs/cosign-verify.log
 .PHONY: sscs-cosign-verify
 
 # Usage: make sscs-cosign-token [SSCS_COSIGN_SA=<sa>] [SSCS_COSIGN_SA_NAMESPACE=<ns>]
@@ -1092,11 +1239,31 @@ sscs-cosign-token:
 	@kubectl --kubeconfig "$(K8S_KUBECONFIG)" create token "$(SSCS_COSIGN_SA)" -n "$(SSCS_COSIGN_SA_NAMESPACE)" --audience="$(SSCS_COSIGN_AUDIENCE)"
 .PHONY: sscs-cosign-token
 
+# Usage: make sscs-cosign-github-token
+#
+## Mint a short-lived GitHub OIDC identity token (client_credentials, scope=openid)
+## for the GitHub OAuth application. Requires GITHUB_OIDC_CLIENT_ID +
+## GITHUB_OIDC_CLIENT_SECRET. The token's `sub` claim is the application's
+## numeric ID (use it as GITHUB_OIDC_IDENTITY for verify).
+sscs-cosign-github-token:
+	@if [ -z "$(SSCS_GITHUB_OIDC_CLIENT_ID)" ] || [ -z "$(SSCS_GITHUB_OIDC_CLIENT_SECRET)" ]; then \
+		echo "error: GITHUB_OIDC_CLIENT_ID and GITHUB_OIDC_CLIENT_SECRET are required for the github identity provider" >&2; \
+		exit 1; \
+	fi
+	@curl -sS -X POST "$(SSCS_GITHUB_OIDC_ISSUER)/oauth/token" \
+		--data-urlencode "grant_type=client_credentials" \
+		--data-urlencode "client_id=$(SSCS_GITHUB_OIDC_CLIENT_ID)" \
+		--data-urlencode "client_secret=$(SSCS_GITHUB_OIDC_CLIENT_SECRET)" \
+		--data-urlencode "scope=openid" \
+	| python3 -c "import sys,json; d=json.load(sys.stdin); t=d.get('access_token'); (sys.stderr.write('error: %s\n'%d.get('error_description',d.get('error','unknown'))), sys.exit(1)) if not t else print(t)"
+.PHONY: sscs-cosign-github-token
+
 # Usage: make sscs-cosign-trust-bundle
 #
 ## Build the TLS trust bundle (self-signed fulcio.localhost + rekor.localhost certs)
 ## that cosign uses to reach the self-hosted endpoints over TLS. Requires the
-## SOPS-decrypted certs under clusters/<env>/secrets/ (run secrets-sops-decrypt first).
+## SOPS-decrypted certs under clusters/<env>/secrets/ (run secrets-sops-decrypt
+## first). The registry uses a public CA, so no registry cert is added.
 sscs-cosign-trust-bundle:
 	@mkdir -p "$(dir $(SSCS_COSIGN_TRUST_BUNDLE))"
 	@cat "$(K8S_CLUSTER_PATH)/secrets/fulcio.localhost+1.pem" "$(K8S_CLUSTER_PATH)/secrets/rekor.localhost+1.pem" > "$(SSCS_COSIGN_TRUST_BUNDLE)"
@@ -1110,13 +1277,13 @@ sscs-cosign-trust-bundle:
 sscs-cosign-trusted-root:
 	@mkdir -p "$(dir $(SSCS_COSIGN_TRUSTED_ROOT))"
 	@tmp="$$(mktemp -d)"; trap 'rm -rf "$$tmp"' EXIT
-	kubectl --kubeconfig "$(K8S_KUBECONFIG)" get secret "$(SAST_FULCIO_CA_SECRET)" -n "$(SAST_FULCIO_CA_NAMESPACE)" -o jsonpath='{.data.cert}' | base64 -d > "$$tmp/fulcio.pem"
+	kubectl --kubeconfig "$(K8S_KUBECONFIG)" get secret "$(SSCS_FULCIO_CA_SECRET)" -n "$(SSCS_FULCIO_CA_NAMESPACE)" -o jsonpath='{.data.cert}' | base64 -d > "$$tmp/fulcio.pem"
 	openssl x509 -in "$$tmp/fulcio.pem" -outform DER | base64 -w0 > "$$tmp/fulcio.b64"
-	curl -sk "$(SAST_REKOR_URL)/api/v1/log/publicKey" > "$$tmp/rekor.pem"
+	curl -sk "$(SSCS_REKOR_URL)/api/v1/log/publicKey" > "$$tmp/rekor.pem"
 	openssl pkey -pubin -in "$$tmp/rekor.pem" -outform DER | base64 -w0 > "$$tmp/rekor.b64"
-	kubectl --kubeconfig "$(K8S_KUBECONFIG)" get secret "$(SAST_CTLOG_PUBLIC_KEY_SECRET)" -n "$(SAST_CTLOG_NAMESPACE)" -o jsonpath='{.data.public}' | base64 -d > "$$tmp/tlog.pem"
+	kubectl --kubeconfig "$(K8S_KUBECONFIG)" get secret "$(SSCS_CTLOG_PUBLIC_KEY_SECRET)" -n "$(SSCS_CTLOG_NAMESPACE)" -o jsonpath='{.data.public}' | base64 -d > "$$tmp/tlog.pem"
 	openssl pkey -pubin -in "$$tmp/tlog.pem" -outform DER | base64 -w0 > "$$tmp/tlog.b64"
-	python3 -c 'import sys,hashlib,base64,json,os; tmp=sys.argv[1]; fu=sys.argv[2]; re=sys.argv[3]; out=sys.argv[4]; b=lambda n: open(os.path.join(tmp,n)).read().strip(); k=lambda x: base64.b64encode(hashlib.sha256(base64.b64decode(x)).digest()).decode(); f,r,t=b("fulcio.b64"),b("rekor.b64"),b("tlog.b64"); tr={"mediaType":"application/vnd.dev.sigstore.trustedroot+json;version=0.1","tlogs":[{"baseUrl":re,"hashAlgorithm":"SHA2_256","publicKey":{"rawBytes":r,"keyDetails":"PKIX_ECDSA_P256_SHA_256","validFor":{"start":"2020-01-01T00:00:00.000Z"}},"logId":{"keyId":k(r)}}],"certificateAuthorities":[{"subject":{"organization":"Linux Foundation","commonName":"fulcio-ca"},"uri":fu,"certChain":{"certificates":[{"rawBytes":f}]},"validFor":{"start":"2020-01-01T00:00:00.000Z"}}],"ctlogs":[{"baseUrl":fu,"hashAlgorithm":"SHA2_256","publicKey":{"rawBytes":t,"keyDetails":"PKIX_ECDSA_P256_SHA_256","validFor":{"start":"2020-01-01T00:00:00.000Z"}},"logId":{"keyId":k(t)}}]}; open(out,"w").write(json.dumps(tr,indent=2)); print("wrote "+out)' "$$tmp" "$(SAST_FULCIO_URL)" "$(SAST_REKOR_URL)" "$(SSCS_COSIGN_TRUSTED_ROOT)"
+	python3 -c 'import sys,hashlib,base64,json,os; tmp=sys.argv[1]; fu=sys.argv[2]; re=sys.argv[3]; out=sys.argv[4]; b=lambda n: open(os.path.join(tmp,n)).read().strip(); k=lambda x: base64.b64encode(hashlib.sha256(base64.b64decode(x)).digest()).decode(); f,r,t=b("fulcio.b64"),b("rekor.b64"),b("tlog.b64"); tr={"mediaType":"application/vnd.dev.sigstore.trustedroot+json;version=0.1","tlogs":[{"baseUrl":re,"hashAlgorithm":"SHA2_256","publicKey":{"rawBytes":r,"keyDetails":"PKIX_ECDSA_P256_SHA_256","validFor":{"start":"2020-01-01T00:00:00.000Z"}},"logId":{"keyId":k(r)}}],"certificateAuthorities":[{"subject":{"organization":"Linux Foundation","commonName":"fulcio-ca"},"uri":fu,"certChain":{"certificates":[{"rawBytes":f}]},"validFor":{"start":"2020-01-01T00:00:00.000Z"}}],"ctlogs":[{"baseUrl":fu,"hashAlgorithm":"SHA2_256","publicKey":{"rawBytes":t,"keyDetails":"PKIX_ECDSA_P256_SHA_256","validFor":{"start":"2020-01-01T00:00:00.000Z"}},"logId":{"keyId":k(t)}}]}; open(out,"w").write(json.dumps(tr,indent=2))' "$$tmp" "$(SSCS_FULCIO_URL)" "$(SSCS_REKOR_URL)" "$(SSCS_COSIGN_TRUSTED_ROOT)"
 .PHONY: sscs-cosign-trusted-root
 
 # Usage: make sscs-cosign-signing-config
@@ -1129,18 +1296,20 @@ sscs-cosign-signing-config:
 
 	$(SSCS_COSIGN_ALIAS) signing-config create \
 		--no-default-fulcio --no-default-rekor --no-default-oidc \
-		--fulcio="url=$(SAST_FULCIO_URL),api-version=1,start-time=2020-01-01T00:00:00Z,operator=self-hosted" \
-		--rekor="url=$(SAST_REKOR_URL),api-version=1,start-time=2020-01-01T00:00:00Z,operator=self-hosted" \
+		--fulcio="url=$(SSCS_FULCIO_URL),api-version=1,start-time=2020-01-01T00:00:00Z,operator=self-hosted" \
+		--rekor="url=$(SSCS_REKOR_URL),api-version=1,start-time=2020-01-01T00:00:00Z,operator=self-hosted" \
 		--rekor-config="ANY" \
-		--oidc-provider="url=$(SSCS_COSIGN_OIDC_ISSUER),api-version=1,start-time=2020-01-01T00:00:00Z,operator=kubernetes" \
+		--oidc-provider="url=$(SSCS_COSIGN_OIDC_ISSUER),api-version=1,start-time=2020-01-01T00:00:00Z,operator=$(SSCS_COSIGN_OIDC_OPERATOR)" \
 		--out "/workspace/$(SSCS_COSIGN_SIGNING_CONFIG)"
 .PHONY: sscs-cosign-signing-config
 
-# Usage: make sscs-cosign-sign <image_name>
+# Usage: make sscs-cosign-sign IMAGE=<image_name>
 #
-## Sign an image against the self-hosted Fulcio/Rekor endpoints using the
-## Kubernetes ServiceAccount identity. Mints a fresh SA token (audience
-## `sigstore`) automatically; or pass COSIGN_TOKEN=<token> to reuse one.
+## Sign an image against the self-hosted Fulcio/Rekor endpoints. The OIDC
+## identity comes from SSCS_COSIGN_IDENTITY_PROVIDER (default `kubernetes`):
+##   kubernetes -> mints a Kubernetes ServiceAccount token (audience `sigstore`)
+##   github     -> mints a GitHub client_credentials token (scope=openid)
+## Pass COSIGN_TOKEN=<token> to reuse an existing identity token.
 ##
 ## cosign 3.x notes:
 ##   --signing-config  endpoints (Fulcio/Rekor/OIDC) come from the signing config,
@@ -1149,41 +1318,588 @@ sscs-cosign-signing-config:
 ##                     signing (SCT + Rekor inclusion), instead of the public root
 ##   --yes             auto-accept the Rekor immutable-record consent prompt
 sscs-cosign-sign: sscs-cosign-trust-bundle sscs-cosign-signing-config sscs-cosign-trusted-root
-	@if [ -z "$(filter-out $@,$(MAKECMDGOALS))" ]; then \
-		echo "usage: make sscs-cosign-sign <image_name>"; \
+	@if [ -z "$(SSCS_COSIGN_IMAGE_REF)" ]; then \
+		echo "usage: make sscs-cosign-sign IMAGE=<image_name>"; \
 		exit 1; \
 	fi
 	@if [ -z "$${COSIGN_TOKEN:-}" ]; then \
-		COSIGN_TOKEN=$$(kubectl --kubeconfig "$(K8S_KUBECONFIG)" create token "$(SSCS_COSIGN_SA)" -n "$(SSCS_COSIGN_SA_NAMESPACE)" --audience="$(SSCS_COSIGN_AUDIENCE)"); \
+		if [ "$(SSCS_COSIGN_IDENTITY_PROVIDER)" = "github" ]; then \
+			COSIGN_TOKEN=$$(make -s sscs-cosign-github-token); \
+		else \
+			COSIGN_TOKEN=$$(kubectl --kubeconfig "$(K8S_KUBECONFIG)" create token "$(SSCS_COSIGN_SA)" -n "$(SSCS_COSIGN_SA_NAMESPACE)" --audience="$(SSCS_COSIGN_AUDIENCE)"); \
+		fi; \
 	fi
+
+	@mkdir -p logs/sscs
 
 	$(SSCS_COSIGN_ALIAS) sign \
 		--yes \
+		--registry-username "$(SSCS_REGISTRY_USER)" \
+		--registry-password "$(SSCS_REGISTRY_PASSWORD)" \
 		--signing-config "/workspace/$(SSCS_COSIGN_SIGNING_CONFIG)" \
 		--trusted-root "/workspace/$(SSCS_COSIGN_TRUSTED_ROOT)" \
 		--identity-token "$$COSIGN_TOKEN" \
-		"$(filter-out $@,$(MAKECMDGOALS))"
+		"$(SSCS_COSIGN_IMAGE_REF)" > logs/sscs/cosign-sign.log 2>&1
 .PHONY: sscs-cosign-sign
 
-# Usage: make sscs-cosign-verify-image <image_name>
+# Usage: make sscs-cosign-verify-image IMAGE=<image_name>
 #
 ## Verify an image signature against the self-hosted Rekor transparency log,
 ## trusting the self-hosted Sigstore root (Fulcio CA + Rekor + CT-log keys) and
 ## asserting the signing ServiceAccount identity.
 sscs-cosign-verify-image: sscs-cosign-trust-bundle sscs-cosign-trusted-root
-	@if [ -z "$(filter-out $@,$(MAKECMDGOALS))" ]; then \
-		echo "usage: make sscs-cosign-verify-image <image_name>"; \
+	@if [ -z "$(SSCS_COSIGN_IMAGE_REF)" ]; then \
+		echo "usage: make sscs-cosign-verify-image IMAGE=<image_name>"; \
+		exit 1; \
+	fi
+	@if [ "$(SSCS_COSIGN_IDENTITY_PROVIDER)" = "github" ] && [ -z "$(SSCS_COSIGN_IDENTITY)" ]; then \
+		echo "error: GITHUB_OIDC_IDENTITY is required for the github identity provider (the application's numeric sub claim)" >&2; \
 		exit 1; \
 	fi
 
-	@mkdir -p logs/sast
+	@mkdir -p logs/sscs
 
 	$(SSCS_COSIGN_ALIAS) verify \
+		--registry-username "$(SSCS_REGISTRY_USER)" \
+		--registry-password "$(SSCS_REGISTRY_PASSWORD)" \
 		--trusted-root "/workspace/$(SSCS_COSIGN_TRUSTED_ROOT)" \
 		--certificate-identity "$(SSCS_COSIGN_IDENTITY)" \
 		--certificate-oidc-issuer "$(SSCS_COSIGN_OIDC_ISSUER)" \
-		"$(filter-out $@,$(MAKECMDGOALS))" 2> logs/sast/cosign-verify-image.log
+		"$(SSCS_COSIGN_IMAGE_REF)" > logs/sscs/cosign-verify-image.json 2> logs/sscs/cosign-verify-image.log
 .PHONY: sscs-cosign-verify-image
+
+# Usage: make sscs-cosign-verify-blob BLOB=<file> [BUNDLE=<file>] [REMOTE=1]
+#
+## Verify a keyless (OIDC) blob signature against the self-hosted Rekor
+## transparency log, trusting the self-hosted Sigstore root (Fulcio CA + Rekor +
+## CT-log keys) and asserting the signing identity (same model as
+## sscs-cosign-verify-image, but for a blob + sigbundle instead of an image).
+##
+## Local mode (default): BLOB is a local file; the bundle defaults to
+## logs/sscs/<blob>.keyless.sigbundle (override with BUNDLE=).
+##
+## Remote mode (REMOTE=1): BLOB is the FILENAME in the GitHub generic package
+## registry (SSCS_HSM_PACKAGE_URL); the blob and (unless BUNDLE= is given) the
+## <blob>.keyless.sigbundle are downloaded to logs/sscs/ first, then verified.
+## Uses the same registry coordinates/credentials as the HSM flow
+## (SSCS_HSM_REGISTRY_USER/PASSWORD).
+##
+## Unlike the HSM blob flow, the keyless bundle carries tlog entries, so no
+## --insecure-ignore-tlog is needed.
+sscs-cosign-verify-blob: sscs-cosign-trust-bundle sscs-cosign-trusted-root
+	@if [ -z "$(BLOB)" ]; then \
+		echo "usage: make sscs-cosign-verify-blob BLOB=<file> [BUNDLE=<file>] [REMOTE=1]"; \
+		exit 1; \
+	fi
+	@if [ "$(SSCS_COSIGN_IDENTITY_PROVIDER)" = "github" ] && [ -z "$(SSCS_COSIGN_IDENTITY)" ]; then \
+		echo "error: GITHUB_OIDC_IDENTITY is required for the github identity provider (the application's numeric sub claim)" >&2; \
+		exit 1; \
+	fi
+	@mkdir -p logs/sscs; \
+	if [ "$(REMOTE)" = "1" ]; then \
+		if [ -z "$(SSCS_HSM_REGISTRY_USER)" ] || [ -z "$(SSCS_HSM_REGISTRY_PASSWORD)" ]; then \
+			echo "error: SSCS_HSM_REGISTRY_USER/SSCS_HSM_REGISTRY_PASSWORD are required for REMOTE=1" >&2; \
+			exit 1; \
+		fi; \
+		# Always fetch a fresh blob so it matches the (freshly) downloaded bundle; \
+		# a stale local copy would otherwise fail verification. \
+		verifyblob="logs/sscs/$(BLOB)"; \
+		echo "downloading blob -> $$verifyblob"; \
+		curl -fsSL -u "$(SSCS_HSM_REGISTRY_USER):$(SSCS_HSM_REGISTRY_PASSWORD)" \
+			"$(SSCS_HSM_PACKAGE_URL)/$(BLOB)" -o "$$verifyblob"; \
+		bundle="$(BUNDLE)"; \
+		if [ -z "$$bundle" ]; then \
+			bundle="logs/sscs/$(BLOB).keyless.sigbundle"; \
+			echo "downloading bundle -> $$bundle"; \
+			curl -fsSL -u "$(SSCS_HSM_REGISTRY_USER):$(SSCS_HSM_REGISTRY_PASSWORD)" \
+				"$(SSCS_HSM_PACKAGE_URL)/$(BLOB).keyless.sigbundle" -o "$$bundle"; \
+		fi; \
+	else \
+		verifyblob="$(BLOB)"; \
+		bundle="$(BUNDLE)"; \
+		if [ -z "$$bundle" ]; then bundle="logs/sscs/$$(basename "$(BLOB)").keyless.sigbundle"; fi; \
+		if [ ! -f "$$verifyblob" ]; then \
+			echo "error: $(BLOB) not found."; \
+			exit 1; \
+		fi; \
+		if [ ! -f "$$bundle" ]; then \
+			echo "error: $$bundle not found. Sign it first, or use REMOTE=1 to download from the package registry."; \
+			exit 1; \
+		fi; \
+	fi
+
+	@echo "verifying $$verifyblob (bundle $$bundle, identity $(SSCS_COSIGN_IDENTITY))"; \
+	$(SSCS_COSIGN_ALIAS) verify-blob \
+		--trusted-root "/workspace/$(SSCS_COSIGN_TRUSTED_ROOT)" \
+		--certificate-identity "$(SSCS_COSIGN_IDENTITY)" \
+		--certificate-oidc-issuer "$(SSCS_COSIGN_OIDC_ISSUER)" \
+		--bundle "/workspace/$$bundle" "/workspace/$$verifyblob" > logs/sscs/cosign-verify-blob.json 2> logs/sscs/cosign-verify-blob.log
+.PHONY: sscs-cosign-verify-blob
+
+# Usage: make sscs-cosign-slsa-provenance IMAGE=<image_name>
+#
+## Generate a minimal SLSA v1 provenance PREDICATE (the object cosign wraps in
+## an in-toto statement) for the image. The digest is taken from IMAGE when it
+## is a digest ref, otherwise it is resolved via `docker buildx imagetools
+## inspect`. The output is the predicate object only (buildDefinition +
+## runDetails) — cosign adds the subject and predicateType at attest time.
+##
+## NOTE: a credible SLSA claim requires the provenance to be generated by the
+## actual builder (e.g. GitHub CI attestation inside the pipeline). This target
+## produces a structurally valid predicate for local/dev use; for production,
+## generate the provenance in the build system and pass it via
+## SSCS_SLSA_PREDICATE=<file> to sscs-cosign-attest-slsa.
+sscs-cosign-slsa-provenance:
+	@if [ -z "$(SSCS_COSIGN_IMAGE_REF)" ]; then \
+		echo "usage: make sscs-cosign-slsa-provenance IMAGE=<image_name>"; \
+		exit 1; \
+	fi
+	@mkdir -p "$(dir $(SSCS_SLSA_PREDICATE))"
+	@ref="$(SSCS_COSIGN_IMAGE_REF)"; \
+	if [[ "$$ref" == *@sha256:* ]]; then \
+		digest="$$ref"; \
+	else \
+		digest="$$(docker buildx imagetools inspect "$$ref" 2>/dev/null | awk '/^(Digest|Manifest):/{print $$2; exit}')"; \
+	fi; \
+	if [[ -z "$$digest" ]]; then \
+		echo "error: could not resolve the image digest for '$$ref'" >&2; \
+		exit 1; \
+	fi; \
+	python3 -c 'import sys,json,uuid; ref,digest,builder,out=sys.argv[1:5]; sha=digest.split("sha256:",1)[-1]; pred={"buildDefinition":{"buildType":"https://github.com/buildtypes/docker-build/v1","externalParameters":{"image":ref},"internalParameters":{},"resolvedDependencies":[]},"runDetails":{"builder":{"id":builder},"metadata":{"invocationId":str(uuid.uuid4())}}}; open(out,"w").write(json.dumps(pred,indent=2)); print("wrote %s (subject %s -> %s)"%(out,ref,digest))' "$$ref" "$$digest" "$(SSCS_SLSA_BUILDER)" "$(SSCS_SLSA_PREDICATE)"
+.PHONY: sscs-cosign-slsa-provenance
+
+# Usage: make sscs-cosign-attest-slsa IMAGE=<image_name> [SSCS_SLSA_PREDICATE=<file>]
+#
+## Attach a keyless SLSA provenance attestation to an image against the
+## self-hosted Fulcio/Rekor endpoints (same identity model as sscs-cosign-sign:
+## SSCS_COSIGN_IDENTITY_PROVIDER=kubernetes|github). The predicate is read from
+## SSCS_SLSA_PREDICATE (default logs/sscs/slsa-provenance.json); if it does not
+## exist yet, it is generated via sscs-cosign-slsa-provenance.
+sscs-cosign-attest-slsa: sscs-cosign-trust-bundle sscs-cosign-signing-config sscs-cosign-trusted-root
+	@if [ -z "$(SSCS_COSIGN_IMAGE_REF)" ]; then \
+		echo "usage: make sscs-cosign-attest-slsa IMAGE=<image_name>"; \
+		exit 1; \
+	fi
+	@if [ ! -f "$(SSCS_SLSA_PREDICATE)" ]; then \
+		$(MAKE) sscs-cosign-slsa-provenance; \
+	fi
+	@if [ -z "$${COSIGN_TOKEN:-}" ]; then \
+		if [ "$(SSCS_COSIGN_IDENTITY_PROVIDER)" = "github" ]; then \
+			COSIGN_TOKEN=$$(make -s sscs-cosign-github-token); \
+		else \
+			COSIGN_TOKEN=$$(kubectl --kubeconfig "$(K8S_KUBECONFIG)" create token "$(SSCS_COSIGN_SA)" -n "$(SSCS_COSIGN_SA_NAMESPACE)" --audience="$(SSCS_COSIGN_AUDIENCE)"); \
+		fi; \
+	fi
+
+	@mkdir -p logs/sscs
+
+	$(SSCS_COSIGN_ALIAS) attest \
+		--yes \
+		--type "$(SSCS_SLSA_TYPE)" \
+		--predicate "/workspace/$(SSCS_SLSA_PREDICATE)" \
+		--registry-username "$(SSCS_REGISTRY_USER)" \
+		--registry-password "$(SSCS_REGISTRY_PASSWORD)" \
+		--signing-config "/workspace/$(SSCS_COSIGN_SIGNING_CONFIG)" \
+		--trusted-root "/workspace/$(SSCS_COSIGN_TRUSTED_ROOT)" \
+		--identity-token "$$COSIGN_TOKEN" \
+		"$(SSCS_COSIGN_IMAGE_REF)" > logs/sscs/cosign-attest-slsa.log 2>&1
+.PHONY: sscs-cosign-attest-slsa
+
+# Usage: make sscs-cosign-verify-attestation-slsa IMAGE=<image_name>
+#
+## Verify the SLSA provenance attestation against the self-hosted Rekor
+## transparency log, trusting the self-hosted Sigstore root and asserting the
+## signing identity (same model as sscs-cosign-verify-image). Prints the
+## verified in-toto statement to logs/sscs/cosign-verify-attestation-slsa.json.
+sscs-cosign-verify-attestation-slsa: sscs-cosign-trust-bundle sscs-cosign-trusted-root
+	@if [ -z "$(SSCS_COSIGN_IMAGE_REF)" ]; then \
+		echo "usage: make sscs-cosign-verify-attestation-slsa IMAGE=<image_name>"; \
+		exit 1; \
+	fi
+	@if [ "$(SSCS_COSIGN_IDENTITY_PROVIDER)" = "github" ] && [ -z "$(SSCS_COSIGN_IDENTITY)" ]; then \
+		echo "error: GITHUB_OIDC_IDENTITY is required for the github identity provider (the application's numeric sub claim)" >&2; \
+		exit 1; \
+	fi
+
+	@mkdir -p logs/sscs
+
+	$(SSCS_COSIGN_ALIAS) verify-attestation \
+		--type "$(SSCS_SLSA_TYPE)" \
+		--registry-username "$(SSCS_REGISTRY_USER)" \
+		--registry-password "$(SSCS_REGISTRY_PASSWORD)" \
+		--trusted-root "/workspace/$(SSCS_COSIGN_TRUSTED_ROOT)" \
+		--certificate-identity "$(SSCS_COSIGN_IDENTITY)" \
+		--certificate-oidc-issuer "$(SSCS_COSIGN_OIDC_ISSUER)" \
+		"$(SSCS_COSIGN_IMAGE_REF)" > logs/sscs/cosign-verify-attestation-slsa.json 2> logs/sscs/cosign-verify-attestation-slsa.log
+.PHONY: sscs-cosign-verify-attestation-slsa
+
+# ─── HSM (PKCS#11) key-based signing targets ─────────────────────────────────────────────────────
+# The HSM flow is fully OFFLINE: no Fulcio/Rekor, no network. The private key lives in the
+# SoftHSM token (non-exportable) and cosign signs via PKCS#11. The public key is exported
+# once and distributed with the artifact for offline device verification.
+#
+# Prereqs: SSCS_HSM_PIN set (env/.env), and the cosign+SoftHSM image built
+# (make sscs-hsm-image). The token dir (SSCS_HSM_TOKEN_DIR) is gitignored.
+
+# Usage: make sscs-hsm-image
+#
+## Build the cosign+SoftHSM image (cosign with the pkcs11key tag + SoftHSM2/opensc).
+## Required once before any sscs-hsm-* target.
+sscs-hsm-image:
+	docker build --target runtime-softhsm -t "$(SSCS_HSM_IMAGE)" -f container/softhsm/Dockerfile container/softhsm/
+.PHONY: sscs-hsm-image
+
+# Usage: make sscs-hsm-pkcs11-image
+#
+# NOTE Mount the vendor/production PKCS#11 module into the Job and set SSCS_HSM_MODULE to the in-container module path.
+#
+## Build the minimal Cosign PKCS#11 signer image without SoftHSM2/OpenSC.
+sscs-hsm-pkcs11-image:
+	docker build --target runtime-cosign -t "sscs-cosign-pkcs11:dev" -f container/softhsm/Dockerfile container/softhsm/
+.PHONY: sscs-hsm-pkcs11-image
+
+# Usage: make sscs-hsm-setup
+#
+## Initialise the SoftHSM token and generate the release signing key pair inside it
+## (idempotent: skips if the token/key already exist). The private key is created
+## non-exportable (CKA_PRIVATE + CKA_SENSITIVE) and never leaves the token.
+## Requires SSCS_HSM_PIN.
+sscs-hsm-setup: sscs-hsm-image
+	@if [ -z "$(SSCS_HSM_PIN)" ]; then \
+		echo "error: SSCS_HSM_PIN is required (set it in the environment or .env)" >&2; \
+		exit 1; \
+	fi
+	@mkdir -p "$(abspath $(SSCS_HSM_TOKEN_DIR))" logs/sscs
+	$(SSCS_HSM_ALIAS) bash -c '\
+		set -e; \
+		MOD="$(SSCS_HSM_MODULE)"; \
+		if ! cosign pkcs11-tool list-tokens --module-path "$$MOD" 2>/dev/null | grep -q "$(SSCS_HSM_TOKEN_LABEL)"; then \
+			echo "initialising SoftHSM token $(SSCS_HSM_TOKEN_LABEL)"; \
+			softhsm2-util --init-token --free --label "$(SSCS_HSM_TOKEN_LABEL)" --pin "$$COSIGN_PKCS11_PIN" --so-pin "$$COSIGN_PKCS11_PIN"; \
+		else \
+			echo "token $(SSCS_HSM_TOKEN_LABEL) already present"; \
+		fi; \
+		if pkcs11-tool --module "$$MOD" --login --login-type user --pin "$$COSIGN_PKCS11_PIN" --list-objects --type privkey --label "$(SSCS_HSM_KEY_LABEL)" 2>/dev/null | grep -q "$(SSCS_HSM_KEY_LABEL)"; then \
+			echo "key $(SSCS_HSM_KEY_LABEL) already present"; \
+		else \
+			echo "generating key pair $(SSCS_HSM_KEY_LABEL) ($(SSCS_HSM_KEY_TYPE))"; \
+			pkcs11-tool --module "$$MOD" --login --login-type user --pin "$$COSIGN_PKCS11_PIN" --keypairgen --key-type "$(SSCS_HSM_KEY_TYPE)" --id 01 --label "$(SSCS_HSM_KEY_LABEL)"; \
+		fi'
+.PHONY: sscs-hsm-setup
+
+# Usage: make sscs-hsm-list-tokens
+#
+## List the PKCS#11 tokens visible to the SoftHSM module (proves the module + token dir mount).
+sscs-hsm-list-tokens: sscs-hsm-image
+	$(SSCS_HSM_ALIAS) cosign pkcs11-tool list-tokens --module-path "$(SSCS_HSM_MODULE)"
+.PHONY: sscs-hsm-list-tokens
+
+# Usage: make sscs-hsm-list-keys
+#
+## List the PKCS#11 key objects in the token (requires SSCS_HSM_PIN). Uses opensc's
+## pkcs11-tool (cosign's list-keys-uris only accepts a slot-id, which SoftHSM
+## assigns dynamically).
+sscs-hsm-list-keys: sscs-hsm-image
+	@if [ -z "$(SSCS_HSM_PIN)" ]; then \
+		echo "error: SSCS_HSM_PIN is required" >&2; \
+		exit 1; \
+	fi
+	$(SSCS_HSM_ALIAS) bash -c 'pkcs11-tool --module "$(SSCS_HSM_MODULE)" --login --login-type user --pin "$$COSIGN_PKCS11_PIN" --list-objects --type privkey --label "$(SSCS_HSM_KEY_LABEL)"'
+.PHONY: sscs-hsm-list-keys
+
+# Usage: make sscs-hsm-public-key
+#
+## Export the release key's PUBLIC key (PEM) to SSCS_HSM_PUBLIC_KEY. This is the key
+## distributed with the artifact for offline device verification. The private key is
+## never exported (it is non-exportable in the token). The public key's CKA_VALUE is
+## already a SubjectPublicKeyInfo DER, so it is read raw and re-encoded to PEM.
+sscs-hsm-public-key: sscs-hsm-image
+	@if [ -z "$(SSCS_HSM_PIN)" ]; then \
+		echo "error: SSCS_HSM_PIN is required" >&2; \
+		exit 1; \
+	fi
+	@mkdir -p "$(dir $(SSCS_HSM_PUBLIC_KEY))"
+	$(SSCS_HSM_ALIAS) bash -c '\
+		pkcs11-tool --module "$(SSCS_HSM_MODULE)" --login --login-type user --pin "$$COSIGN_PKCS11_PIN" --type pubkey --label "$(SSCS_HSM_KEY_LABEL)" --read-object -o /tmp/spki.der; \
+		openssl pkey -pubin -inform DER -in /tmp/spki.der -outform PEM > "/workspace/$(SSCS_HSM_PUBLIC_KEY)"; \
+		rm -f /tmp/spki.der'
+	@echo "wrote $(SSCS_HSM_PUBLIC_KEY)"
+.PHONY: sscs-hsm-public-key
+
+# Usage: make sscs-cosign-sign-blob-hsm BLOB=<file>
+#
+## Sign a firmware blob with the HSM release key (PKCS#11). Fully offline:
+## --use-signing-config=false (no TUF/Sigstore services) + --tlog-upload=false
+## (no Rekor). cosign v3.1.4 has no --no-signing-config flag; --use-signing-config
+## is the (deprecated) equivalent. Writes the sigstore bundle to
+## logs/sscs/<blob>.sigbundle. Requires SSCS_HSM_PIN and a set-up token.
+sscs-cosign-sign-blob-hsm: sscs-hsm-image
+	@if [ -z "$(BLOB)" ]; then \
+		echo "usage: make sscs-cosign-sign-blob-hsm BLOB=<file>"; \
+		exit 1; \
+	fi
+	@if [ ! -f "$(BLOB)" ]; then \
+		echo "error: blob '$(BLOB)' not found" >&2; \
+		exit 1; \
+	fi
+	@if [ -z "$(SSCS_HSM_PIN)" ]; then \
+		echo "error: SSCS_HSM_PIN is required" >&2; \
+		exit 1; \
+	fi
+	@mkdir -p logs/sscs
+	@bundle="logs/sscs/$$(basename "$(BLOB)").sigbundle"; \
+	echo "signing $(BLOB) -> $$bundle"; \
+	$(SSCS_HSM_ALIAS) cosign sign-blob --yes --use-signing-config=false --tlog-upload=false \
+		--key "$(SSCS_HSM_PKCS11_URI)" \
+		--bundle "/workspace/$$bundle" "/workspace/$(BLOB)"
+.PHONY: sscs-cosign-sign-blob-hsm
+
+# Usage: make sscs-cosign-verify-blob-hsm BLOB=<file> [BUNDLE=<file>]
+#
+## Verify a firmware blob against the HSM release key's public key (offline).
+## Uses the sigstore bundle written by sscs-cosign-sign-blob-hsm (default
+## logs/sscs/<blob>.sigbundle; override with BUNDLE= to verify a different blob
+## against an existing bundle, e.g. a tamper test). The bundle has no tlog entries
+## (signed with --tlog-upload=false), so --insecure-ignore-tlog is required — the
+## trust anchor is the pinned public key, not a transparency log.
+sscs-cosign-verify-blob-hsm: sscs-hsm-image
+	@if [ -z "$(BLOB)" ]; then \
+		echo "usage: make sscs-cosign-verify-blob-hsm BLOB=<file> [BUNDLE=<file>]"; \
+		exit 1; \
+	fi
+	@if [ ! -f "$(SSCS_HSM_PUBLIC_KEY)" ]; then \
+		echo "error: $(SSCS_HSM_PUBLIC_KEY) not found. Run 'make sscs-hsm-public-key' first." >&2; \
+		exit 1; \
+	fi
+	@bundle="$(BUNDLE)"; \
+	if [ -z "$$bundle" ]; then bundle="logs/sscs/$$(basename "$(BLOB)").sigbundle"; fi; \
+	if [ ! -f "$$bundle" ]; then \
+		echo "error: $$bundle not found. Run 'make sscs-cosign-sign-blob-hsm BLOB=$(BLOB)' first." >&2; \
+		exit 1; \
+	fi
+	@echo "verifying $(BLOB) against $(SSCS_HSM_PUBLIC_KEY) (bundle $$bundle)"; \
+	$(SSCS_HSM_ALIAS) cosign verify-blob --insecure-ignore-tlog \
+		--key "/workspace/$(SSCS_HSM_PUBLIC_KEY)" \
+		--bundle "/workspace/$$bundle" "/workspace/$(BLOB)"
+.PHONY: sscs-cosign-verify-blob-hsm
+
+# Usage: make sscs-cosign-verify-combined IMAGE=<image_name> BLOB=<file>
+#
+## Combined (policy-level AND) verification: the artifact must pass BOTH the keyless
+## OIDC image verification (self-hosted Fulcio/Rekor) AND the HSM key-based blob
+## verification. Fails if either check fails. The two signatures are cryptographically
+## independent; this enforces that both are present and valid.
+sscs-cosign-verify-combined: sscs-hsm-image
+	@if [ -z "$(SSCS_COSIGN_IMAGE_REF)" ]; then \
+		echo "usage: make sscs-cosign-verify-combined IMAGE=<image_name> BLOB=<file>"; \
+		exit 1; \
+	fi
+	@if [ -z "$(BLOB)" ]; then \
+		echo "usage: make sscs-cosign-verify-combined IMAGE=<image_name> BLOB=<file>"; \
+		exit 1; \
+	fi
+	@echo "==> [1/2] keyless OIDC image verification"; \
+	$(MAKE) sscs-cosign-verify-image IMAGE="$(SSCS_COSIGN_IMAGE_REF)"
+	@echo "==> [2/2] HSM key-based blob verification"; \
+	$(MAKE) sscs-cosign-verify-blob-hsm BLOB="$(BLOB)"
+	@echo "combined verification PASSED (keyless + HSM)"
+.PHONY: sscs-cosign-verify-combined
+
+# ─── HSM in-cluster (Kubernetes) signing targets ─────────────────────────────────────────────────
+# The in-cluster counterpart of the host-based sscs-hsm-* targets above. The same
+# cosign+SoftHSM image runs inside the cluster (namespace hsm-system) against a
+# SoftHSM token on a PVC, driven by ephemeral Jobs. The keyless stack is untouched;
+# the two flows are bound only by sscs-cosign-verify-combined.
+#
+# Order: sscs-hsm-image-push -> sscs-hsm-cluster-deploy -> sscs-hsm-cluster-ceremony
+#        -> sscs-hsm-registry-upload BLOB=... -> sscs-hsm-cluster-sign BLOB=<filename>
+#        -> sscs-hsm-cluster-verify BLOB=<filename>
+#
+# The ceremony / signing Jobs are Makefile-driven (templates/ in the service dir),
+# NOT part of the kustomize render. The render holds only the persistent infra
+# (namespace, ServiceAccount, PVC). The Jobs are self-contained: they do their own
+# artifact I/O against the GitHub generic package registry (SSCS_HSM_PACKAGE_URL),
+# so no kubectl cp is needed — the same Jobs are driven by GitHub CI via
+# .github/actions/hsm-signing.yml.
+
+# Usage: make sscs-hsm-image-push
+#
+## Build (if needed) and push the cosign+SoftHSM image to the GitHub Container
+## Registry so the in-cluster signing Jobs can pull it. Logs in with
+## SSCS_REGISTRY_USER/PASSWORD when both are set.
+sscs-hsm-image-push: sscs-hsm-image
+	@docker tag "$(SSCS_HSM_IMAGE)" "$(SSCS_HSM_CLUSTER_IMAGE)"
+	@if [ -n "$(SSCS_REGISTRY_USER)" ] && [ -n "$(SSCS_REGISTRY_PASSWORD)" ]; then \
+		printf '%s' "$(SSCS_REGISTRY_PASSWORD)" | docker login "$(SSCS_REGISTRY_HOST)" -u "$(SSCS_REGISTRY_USER)" --password-stdin; \
+	fi
+	@docker push "$(SSCS_HSM_CLUSTER_IMAGE)"
+.PHONY: sscs-hsm-image-push
+
+# Usage: make sscs-hsm-cluster-deploy
+#
+## Deploy the in-cluster HSM signing infrastructure (namespace, ServiceAccount,
+## SoftHSM token PVC) and provision its Secrets: copy the registry-pull
+## imagePullSecret into hsm-system, create the hsm-pin Secret from the local
+## .env (SSCS_HSM_PIN), and create the hsm-registry Secret (package-registry
+## credentials for the Jobs' artifact I/O). Requires a running cluster with the
+## sigstore-registry namespace and SSCS_HSM_PIN set.
+sscs-hsm-cluster-deploy:
+	@test -s "$(K8S_KUBECONFIG)" || { echo "error: kubeconfig not found: $(K8S_KUBECONFIG)" >&2; exit 1; }
+	@if [ -z "$(SSCS_HSM_PIN)" ]; then echo "error: SSCS_HSM_PIN is required (set it in the environment or .env)" >&2; exit 1; fi
+	@echo "applying hsm infrastructure ($(K8S_ENV))"
+	$(K8S_TOOLS_ALIAS) kustomize build "$(SSCS_HSM_SERVICE_DIR)/overlays/$(K8S_ENV)" --load-restrictor=LoadRestrictionsNone \
+		| kubectl apply --kubeconfig "$(K8S_KUBECONFIG)" -f -
+	@echo "copying $(SSCS_HSM_PULL_SECRET) into $(SSCS_HSM_NAMESPACE)"
+	@dcj="$$(kubectl --kubeconfig "$(K8S_KUBECONFIG)" get secret "$(SSCS_HSM_PULL_SECRET)" -n "$(SSCS_HSM_PULL_SECRET_SOURCE_NAMESPACE)" -o json 2>/dev/null | python3 -c "import json,sys; print(json.load(sys.stdin)['data']['.dockerconfigjson'])" 2>/dev/null || true)"; \
+	if [ -z "$$dcj" ]; then echo "error: $(SSCS_HSM_PULL_SECRET) not found in $(SSCS_HSM_PULL_SECRET_SOURCE_NAMESPACE)" >&2; exit 1; fi; \
+	kubectl --kubeconfig "$(K8S_KUBECONFIG)" create secret generic "$(SSCS_HSM_PULL_SECRET)" -n "$(SSCS_HSM_NAMESPACE)" --type kubernetes.io/dockerconfigjson --from-literal=".dockerconfigjson=$$(printf '%s' "$$dcj" | base64 -d)" --dry-run=client -o yaml | kubectl apply --kubeconfig "$(K8S_KUBECONFIG)" -f -
+	@echo "creating hsm-pin Secret in $(SSCS_HSM_NAMESPACE)"
+	@kubectl --kubeconfig "$(K8S_KUBECONFIG)" create secret generic hsm-pin -n "$(SSCS_HSM_NAMESPACE)" --from-literal "pin=$(SSCS_HSM_PIN)" --dry-run=client -o yaml | kubectl apply --kubeconfig "$(K8S_KUBECONFIG)" -f -
+	@if [ -z "$(SSCS_HSM_REGISTRY_USER)" ] || [ -z "$(SSCS_HSM_REGISTRY_PASSWORD)" ]; then echo "error: SSCS_HSM_REGISTRY_USER/SSCS_HSM_REGISTRY_PASSWORD are required (defaults to GITHUB_REGISTRY_USER/GITHUB_REGISTRY_PASSWORD)" >&2; exit 1; fi
+	@echo "creating hsm-registry Secret in $(SSCS_HSM_NAMESPACE)"
+	@kubectl --kubeconfig "$(K8S_KUBECONFIG)" create secret generic hsm-registry -n "$(SSCS_HSM_NAMESPACE)" --from-literal "username=$(SSCS_HSM_REGISTRY_USER)" --from-literal "password=$(SSCS_HSM_REGISTRY_PASSWORD)" --dry-run=client -o yaml | kubectl apply --kubeconfig "$(K8S_KUBECONFIG)" -f -
+.PHONY: sscs-hsm-cluster-deploy
+
+# Usage: make sscs-hsm-cluster-ceremony
+#
+## Run the one-time HSM key ceremony in-cluster: apply the ceremony Job, wait for
+## completion, and capture the release key's public key (PEM) from the Job logs into
+## the hsm-public-key Secret and $(SSCS_HSM_PUBLIC_KEY). The Job also pushes the
+## public key to the package registry (hsm-public-key.pub). Idempotent — re-running
+## detects the existing token/key. Requires sscs-hsm-cluster-deploy + image-push.
+sscs-hsm-cluster-ceremony:
+	@test -s "$(K8S_KUBECONFIG)" || { echo "error: kubeconfig not found: $(K8S_KUBECONFIG)" >&2; exit 1; }
+	@echo "running HSM ceremony in $(SSCS_HSM_NAMESPACE)"
+	@kubectl --kubeconfig "$(K8S_KUBECONFIG)" delete job hsm-ceremony -n "$(SSCS_HSM_NAMESPACE)" --ignore-not-found
+	@sed -e "s|__IMAGE__|$(SSCS_HSM_CLUSTER_IMAGE)|g" \
+		-e "s|__NAMESPACE__|$(SSCS_HSM_NAMESPACE)|g" \
+		-e "s|__TOKEN_LABEL__|$(SSCS_HSM_TOKEN_LABEL)|g" \
+		-e "s|__KEY_LABEL__|$(SSCS_HSM_KEY_LABEL)|g" \
+		-e "s|__KEY_TYPE__|$(SSCS_HSM_KEY_TYPE)|g" \
+		-e "s|__MODULE__|$(SSCS_HSM_MODULE)|g" \
+		-e "s|__TOKEN_DIR__|$(SSCS_HSM_TOKEN_DIR_CONTAINER)|g" \
+		-e "s|__PACKAGE_URL__|$(SSCS_HSM_PACKAGE_URL)|g" \
+		"$(SSCS_HSM_SERVICE_DIR)/templates/ceremony-job.yaml" | kubectl apply --kubeconfig "$(K8S_KUBECONFIG)" -f -
+	@kubectl --kubeconfig "$(K8S_KUBECONFIG)" wait --for=condition=complete job/hsm-ceremony -n "$(SSCS_HSM_NAMESPACE)" --timeout=300s
+	@mkdir -p logs/sscs
+	@logs="$$(kubectl --kubeconfig "$(K8S_KUBECONFIG)" logs job/hsm-ceremony -n "$(SSCS_HSM_NAMESPACE)")"; \
+	pem="$$(printf '%s\n' "$$logs" | sed -n '/=== SSCS_HSM_PUBLIC_KEY_BEGIN ===/,/=== SSCS_HSM_PUBLIC_KEY_END ===/p' | sed '1d;$$d')"; \
+	if [ -z "$$pem" ]; then echo "error: no public key found in ceremony Job logs" >&2; exit 1; fi; \
+	printf '%s\n' "$$pem" > "$(SSCS_HSM_PUBLIC_KEY)"; \
+	echo "wrote $(SSCS_HSM_PUBLIC_KEY)"; \
+	kubectl --kubeconfig "$(K8S_KUBECONFIG)" create secret generic hsm-public-key -n "$(SSCS_HSM_NAMESPACE)" --from-file "public-key=$(SSCS_HSM_PUBLIC_KEY)" --dry-run=client -o yaml | kubectl apply --kubeconfig "$(K8S_KUBECONFIG)" -f -
+.PHONY: sscs-hsm-cluster-ceremony
+
+# Usage: make sscs-hsm-registry-upload BLOB=<local-file>
+#
+## Upload a firmware blob to the GitHub generic package registry
+## ($(SSCS_HSM_PACKAGE_URL)/<basename>) so the in-cluster signing Job can fetch it.
+## Uses SSCS_HSM_REGISTRY_USER/PASSWORD (defaults to the GitHub registry credentials).
+sscs-hsm-registry-upload:
+	@if [ -z "$(BLOB)" ]; then echo "usage: make sscs-hsm-registry-upload BLOB=<local-file>"; exit 1; fi
+	@if [ ! -f "$(BLOB)" ]; then echo "error: blob '$(BLOB)' not found" >&2; exit 1; fi
+	@if [ -z "$(SSCS_HSM_REGISTRY_USER)" ] || [ -z "$(SSCS_HSM_REGISTRY_PASSWORD)" ]; then echo "error: SSCS_HSM_REGISTRY_USER/SSCS_HSM_REGISTRY_PASSWORD are required" >&2; exit 1; fi
+	@blobname="$$(basename "$(BLOB)")"; \
+	echo "uploading $(BLOB) -> $(SSCS_HSM_PACKAGE_URL)/$$blobname"; \
+	curl -fsSL -u "$(SSCS_HSM_REGISTRY_USER):$(SSCS_HSM_REGISTRY_PASSWORD)" \
+		--upload-file "$(abspath $(BLOB))" "$(SSCS_HSM_PACKAGE_URL)/$$blobname"
+	@echo "uploaded"
+.PHONY: sscs-hsm-registry-upload
+
+# Usage: make sscs-hsm-cluster-sign BLOB=<registry-filename>
+#
+## Sign a firmware blob in-cluster with the HSM release key (PKCS#11). BLOB is the
+## FILENAME in the package registry (upload it first with sscs-hsm-registry-upload).
+## The signing Job is self-contained: it fetches the blob from the registry, signs
+## it, and pushes the bundle back — no kubectl cp. The bundle is then downloaded to
+## logs/sscs/<blob>.hsm.sigbundle for host-side verification. Requires
+## sscs-hsm-cluster-ceremony (token + key) first.
+sscs-hsm-cluster-sign:
+	@if [ -z "$(BLOB)" ]; then echo "usage: make sscs-hsm-cluster-sign BLOB=<registry-filename>"; exit 1; fi
+	@test -s "$(K8S_KUBECONFIG)" || { echo "error: kubeconfig not found: $(K8S_KUBECONFIG)" >&2; exit 1; }
+	@blobname="$(BLOB)"; \
+	jobname="hsm-sign-$$(printf '%s' "$$blobname" | tr 'A-Z' 'a-z' | tr -c 'a-z0-9' '-' | sed 's/^-*//;s/-*$$//')"; \
+	bundle="logs/sscs/$$blobname.hsm.sigbundle"; \
+	echo "signing $$blobname in-cluster (job $$jobname)"; \
+	mkdir -p logs/sscs; \
+	kubectl --kubeconfig "$(K8S_KUBECONFIG)" delete job "$$jobname" -n "$(SSCS_HSM_NAMESPACE)" --ignore-not-found; \
+	sed -e "s|__JOB_NAME__|$$jobname|g" \
+		-e "s|__BLOB__|$$blobname|g" \
+		-e "s|__BUNDLE__|$$blobname.hsm.sigbundle|g" \
+		-e "s|__IMAGE__|$(SSCS_HSM_CLUSTER_IMAGE)|g" \
+		-e "s|__NAMESPACE__|$(SSCS_HSM_NAMESPACE)|g" \
+		-e "s|__TOKEN_LABEL__|$(SSCS_HSM_TOKEN_LABEL)|g" \
+		-e "s|__KEY_LABEL__|$(SSCS_HSM_KEY_LABEL)|g" \
+		-e "s|__MODULE__|$(SSCS_HSM_MODULE)|g" \
+		-e "s|__TOKEN_DIR__|$(SSCS_HSM_TOKEN_DIR_CONTAINER)|g" \
+		-e "s|__PACKAGE_URL__|$(SSCS_HSM_PACKAGE_URL)|g" \
+		"$(SSCS_HSM_SERVICE_DIR)/templates/signing-job.yaml" | kubectl apply --kubeconfig "$(K8S_KUBECONFIG)" -f -; \
+	kubectl --kubeconfig "$(K8S_KUBECONFIG)" wait --for=condition=complete job/"$$jobname" -n "$(SSCS_HSM_NAMESPACE)" --timeout=300s; \
+	echo "downloading bundle -> $$bundle"; \
+	curl -fsSL -u "$(SSCS_HSM_REGISTRY_USER):$(SSCS_HSM_REGISTRY_PASSWORD)" \
+		"$(SSCS_HSM_PACKAGE_URL)/$$blobname.hsm.sigbundle" -o "$$bundle"; \
+	echo "wrote $$bundle"
+.PHONY: sscs-hsm-cluster-sign
+
+# Usage: make sscs-hsm-cluster-verify BLOB=<registry-filename> [BUNDLE=<file>]
+#
+## Verify a blob signed in-cluster (sscs-hsm-cluster-sign) against the HSM release
+## key's public key. BLOB is the FILENAME in the package registry; the blob and
+## (unless BUNDLE= is given) the bundle are downloaded to logs/sscs/ for the
+## host-side verification. Delegates to the host-side sscs-cosign-verify-blob-hsm.
+## Verification is offline and host-side.
+sscs-hsm-cluster-verify:
+	@if [ -z "$(BLOB)" ]; then echo "usage: make sscs-hsm-cluster-verify BLOB=<registry-filename> [BUNDLE=<file>]"; exit 1; fi
+	@if [ -z "$(SSCS_HSM_REGISTRY_USER)" ] || [ -z "$(SSCS_HSM_REGISTRY_PASSWORD)" ]; then echo "error: SSCS_HSM_REGISTRY_USER/SSCS_HSM_REGISTRY_PASSWORD are required" >&2; exit 1; fi
+	@mkdir -p logs/sscs; \
+	localblob="logs/sscs/$(BLOB)"; \
+	if [ ! -f "$$localblob" ]; then \
+		echo "downloading blob -> $$localblob"; \
+		curl -fsSL -u "$(SSCS_HSM_REGISTRY_USER):$(SSCS_HSM_REGISTRY_PASSWORD)" \
+			"$(SSCS_HSM_PACKAGE_URL)/$(BLOB)" -o "$$localblob"; \
+	fi; \
+	bundle="$(BUNDLE)"; \
+	if [ -z "$$bundle" ]; then \
+		bundle="logs/sscs/$(BLOB).hsm.sigbundle"; \
+		if [ ! -f "$$bundle" ]; then \
+			echo "downloading bundle -> $$bundle"; \
+			curl -fsSL -u "$(SSCS_HSM_REGISTRY_USER):$(SSCS_HSM_REGISTRY_PASSWORD)" \
+				"$(SSCS_HSM_PACKAGE_URL)/$(BLOB).hsm.sigbundle" -o "$$bundle"; \
+		fi; \
+	fi; \
+	if [ ! -f "$(SSCS_HSM_PUBLIC_KEY)" ]; then \
+		echo "downloading public key -> $(SSCS_HSM_PUBLIC_KEY)"; \
+		curl -fsSL -u "$(SSCS_HSM_REGISTRY_USER):$(SSCS_HSM_REGISTRY_PASSWORD)" \
+			"$(SSCS_HSM_PACKAGE_URL)/hsm-public-key.pub" -o "$(SSCS_HSM_PUBLIC_KEY)"; \
+	fi; \
+	$(MAKE) sscs-cosign-verify-blob-hsm BLOB="$$localblob" BUNDLE="$$bundle"
+.PHONY: sscs-hsm-cluster-verify
+
+# Usage: make sscs-hsm-cluster-e2e
+#
+## Self-contained in-cluster HSM E2E test (NO registry I/O). Applies the hsm-e2e
+## Job which: creates a test blob, signs it via PKCS#11, verifies the signature
+## (must PASS), tampers with the blob, and re-verifies (must FAIL). The Job exits
+## 0 only if the positive control passed and the negative control was rejected.
+## Use this to prove the in-cluster signing path works without needing a GitHub
+## package-registry token. Requires sscs-hsm-cluster-deploy + image-push +
+## sscs-hsm-cluster-ceremony (token + key) first.
+sscs-hsm-cluster-e2e:
+	@test -s "$(K8S_KUBECONFIG)" || { echo "error: kubeconfig not found: $(K8S_KUBECONFIG)" >&2; exit 1; }
+	@echo "running self-contained HSM E2E test in $(SSCS_HSM_NAMESPACE)"
+	@kubectl --kubeconfig "$(K8S_KUBECONFIG)" delete job hsm-e2e -n "$(SSCS_HSM_NAMESPACE)" --ignore-not-found
+	@sed -e "s|__IMAGE__|$(SSCS_HSM_CLUSTER_IMAGE)|g" \
+		-e "s|__NAMESPACE__|$(SSCS_HSM_NAMESPACE)|g" \
+		-e "s|__TOKEN_LABEL__|$(SSCS_HSM_TOKEN_LABEL)|g" \
+		-e "s|__KEY_LABEL__|$(SSCS_HSM_KEY_LABEL)|g" \
+		-e "s|__MODULE__|$(SSCS_HSM_MODULE)|g" \
+		-e "s|__TOKEN_DIR__|$(SSCS_HSM_TOKEN_DIR_CONTAINER)|g" \
+		"$(SSCS_HSM_SERVICE_DIR)/templates/e2e-test-job.yaml" | kubectl apply --kubeconfig "$(K8S_KUBECONFIG)" -f -
+	@kubectl --kubeconfig "$(K8S_KUBECONFIG)" wait --for=condition=complete job/hsm-e2e -n "$(SSCS_HSM_NAMESPACE)" --timeout=300s
+	@echo "=== E2E Job logs ==="
+	@kubectl --kubeconfig "$(K8S_KUBECONFIG)" logs job/hsm-e2e -n "$(SSCS_HSM_NAMESPACE)"
+	@echo "HSM E2E test PASSED"
+.PHONY: sscs-hsm-cluster-e2e
 
 # ─── Container Manager ───────────────────────────────────────────────────────────────────────────
 
@@ -1198,6 +1914,13 @@ CONTAINER_FILE ?= container/k8s/Dockerfile
 container-docker-build:
 	docker build -f "$(CONTAINER_FILE)" -t "$(CONTAINER_IMAGE):$(CONTAINER_TAG)" "$(CONTAINER_CONTEXT)"
 .PHONY: container-docker-build
+
+# Usage: make container-docker-push [CONTAINER_IMAGE=<name>] [CONTAINER_TAG=<tag>]
+#
+## Push the Docker container image to the registry (e.g. github.com)
+container-docker-push:
+	docker push "$(CONTAINER_IMAGE):$(CONTAINER_TAG)"
+.PHONY: container-docker-push
 
 # Usage: make container-docker-run [CONTAINER_IMAGE=<name>] [CONTAINER_TAG=<tag>]
 #
@@ -1219,7 +1942,7 @@ container-docker-teardown:
 # ─── Certificate Manager ─────────────────────────────────────────────────────────────────────────
 
 CERT_HOSTNAME ?=
-CERT_DIR ?= $(K8S_CLUSTER_PATH)/secrets
+CERT_DIR ?= $(K8S_CLUSTER_PATH)
 CERT_DAYS ?= 365
 
 # Usage: make cert-certificate-generate CERT_HOSTNAME=<hostname-or-url> [CERT_DIR=<directory>] [CERT_DAYS=<days>]
@@ -1273,3 +1996,7 @@ cert-certificate-generate:
 	printf 'Generated self-signed certificate for %s\n  certificate: %s\n  private key: %s\n' \
 		"$$hostname" "$$certificate_path" "$$private_key_path"
 .PHONY: cert-certificate-generate
+
+# ─── CI/CD ───────────────────────────────────────────────────────────────────────────────────────
+
+# TODO Implement local CI/CD pipeline runner

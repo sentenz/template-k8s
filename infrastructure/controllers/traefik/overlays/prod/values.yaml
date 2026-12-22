@@ -1,6 +1,7 @@
 ---
 service:
-  type: LoadBalancer
+  spec:
+    type: LoadBalancer
 
 ingressClass:
   name: traefik

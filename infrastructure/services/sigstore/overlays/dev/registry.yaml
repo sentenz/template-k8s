@@ -1,0 +1,18 @@
+---
+# Development Registry
+# External Container Registry.
+#
+# Dev uses the same permanent GitHub dev registry as stage (public CA — no
+# self-signed cert, no in-cluster registry workload). This ConfigMap records
+# the registry host and the imagePullSecret name that workloads should use to
+# pull signed images. The imagePullSecret itself is supplied externally
+# (kubernetes.io/dockerconfigjson, e.g. from `docker login $REGISTRY_HOST`).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: registry-config
+  namespace: sigstore-registry
+data:
+  host: github.com
+  # Name of the externally-supplied dockerconfigjson Secret used for pulls.
+  authSecret: registry-pull

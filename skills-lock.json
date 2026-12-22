@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "container-hardened-images": {
+      "commit": "f2be96cead053e10650b7b6bb75b8fa610ed01a2",
+      "computedHash": "bfb8e89a1cdc148ccbc8aee672e96c89868f7ddaaca4304350958888b2eb7bc2",
+      "skillPath": "skills/container-hardened-images/SKILL.md",
+      "source": "sentenz/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

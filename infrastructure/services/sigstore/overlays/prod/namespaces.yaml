@@ -1,0 +1,9 @@
+---
+# Production uses an external Container Registry,
+# so no in-cluster registry workload is deployed. This namespace holds the
+# registry *configuration* (see registry.yaml) so the registry host is a
+# declared, queryable part of the environment.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: sigstore-registry

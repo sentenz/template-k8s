@@ -4,8 +4,8 @@
 # externally managed Secret via `database.existingSecret`.
 database:
   jdbcUrl: "jdbc:postgresql://postgresql.postgresql.svc.cluster.local:5432/dtrack"
-  username: "dtrack"
-  password: "dtrack"
+  username: dtrack
+  password: dtrack
 
 # XXX Development-only fixture KEK. Persistent environments use an externally managed Secret.
 secretManagement:

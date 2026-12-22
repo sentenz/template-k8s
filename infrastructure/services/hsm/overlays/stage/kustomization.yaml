@@ -1,0 +1,18 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Stage overlay for the in-cluster HSM (PKCS#11) key-based signing service.
+#
+# Structural stub consistent with the repo's dev-first pattern (the stage cluster
+# config does not yet wire the sigstore stack either). Same shape as dev: the
+# render holds only the persistent infrastructure (namespace, ServiceAccount,
+# SoftHSM token PVC). The ceremony / signing Jobs and the PIN / public-key /
+# registry-pull Secrets are Makefile-driven (see the `sscs-hsm-cluster-*`
+# targets and templates/ in this service dir).
+resources:
+  - ../../base
+  - pvc.yaml
+
+generatorOptions:
+  disableNameSuffixHash: true

@@ -1,0 +1,12 @@
+---
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+# Environment-agnostic base for the in-cluster HSM (PKCS#11) key-based signing
+# service. Holds only the persistent infrastructure: the namespace and the
+# signer ServiceAccount. The SoftHSM token PVC and the one-time ceremony /
+# per-artifact signing Jobs are supplied by the environment overlays and the
+# Makefile (see infrastructure/services/hsm/README.md).
+resources:
+  - namespace.yaml
+  - serviceaccount.yaml
