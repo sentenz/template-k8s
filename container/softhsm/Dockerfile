@@ -9,7 +9,7 @@
 # is intentionally omitted — it requires libpcsclite and is not needed for PKCS#11.
 
 # renovate: datasource=github-releases depName=sigstore/cosign
-ARG COSIGN_VERSION=v3.1.4
+ARG COSIGN_VERSION=v3.1.7
 
 FROM golang:1.27-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS build-cosign
 

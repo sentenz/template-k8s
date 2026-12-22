@@ -34,7 +34,7 @@ jobs:
           persist-credentials: false
 
       - name: Run Docker Build
-        uses: sentenz/actions/docker@7c146d1d7ddad30627aeb8eebfa405701f65ba42 # 1.8.7
+        uses: sentenz/actions/docker@19449c55304d697a51205cd3b469d90af1cc7698 # 1.8.8
         with:
           version: pr-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
           context: .
@@ -61,7 +61,7 @@ jobs:
 
       - name: Publish Attested Image
         id: docker-build
-        uses: sentenz/actions/docker@7c146d1d7ddad30627aeb8eebfa405701f65ba42 # 1.8.7
+        uses: sentenz/actions/docker@19449c55304d697a51205cd3b469d90af1cc7698 # 1.8.8
         with:
           version: ${{ github.ref_name }}
           context: .
@@ -75,7 +75,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Sign and Verify
-        uses: sentenz/actions/sigstore@7c146d1d7ddad30627aeb8eebfa405701f65ba42 # 1.8.7
+        uses: sentenz/actions/sigstore@19449c55304d697a51205cd3b469d90af1cc7698 # 1.8.8
         with:
           image: ${{ steps.docker-build.outputs.image }}@${{ steps.docker-build.outputs.digest }}
           identity: ${{ github.server_url }}/${{ github.workflow_ref }}
