@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.2.0](https://github.com/sentenz/template-k8s/compare/2.1.20...2.2.0) (2026-12-22)
+
+### Features
+
+* add self-hosted Sigstore signing and verification to kind ([#170](https://github.com/sentenz/template-k8s/issues/170)) ([f8a5cd2](https://github.com/sentenz/template-k8s/commit/f8a5cd2e208e172f78f8aab1f40082c1ff1bf429))
+
 ## [2.1.20](https://github.com/sentenz/template-k8s/compare/2.1.19...2.1.20) (2026-12-02)
 
 ### Bug Fixes
