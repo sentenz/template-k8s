@@ -12,13 +12,13 @@ helmGlobals:
 
 helmCharts:
   - name: fulcio
-    version: 2.12.0
+    version: 2.12.1
     repo: https://sigstore.github.io/helm-charts
     releaseName: fulcio
     namespace: fulcio-system
     valuesFile: values-fulcio.yaml
   - name: rekor
-    version: 1.9.0
+    version: 1.9.1
     repo: https://sigstore.github.io/helm-charts
     releaseName: rekor
     namespace: rekor-system
